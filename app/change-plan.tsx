@@ -5,6 +5,7 @@ import { goHome } from '@/components/goHome';
 import { PlanForm } from '@/components/PlanForm';
 import { Screen } from '@/components/Screen';
 import { localDate } from '@/data/clock';
+import { syncReminders } from '@/data/notify';
 import { changePlan, getPlanToChange } from '@/data/plans';
 import { previewChange, reachesTheEnd } from '@/domain/days';
 
@@ -41,6 +42,7 @@ export default function ChangePlan() {
       action="Save changes"
       onSave={async ({ finishDate, weekdays, reminderTime }) => {
         await changePlan(db, plan.planId, { finishDate, weekdays, reminderTime }, localDate());
+        syncReminders(db);
         if (router.canGoBack()) router.back();
         else goHome();
       }}

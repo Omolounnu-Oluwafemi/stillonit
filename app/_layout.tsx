@@ -10,6 +10,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider, type SQLiteDatabase } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { KeepReminders } from '@/components/KeepReminders';
 import { localDate } from '@/data/clock';
 import { closePastDays } from '@/data/plans';
 import { migrate } from '@/data/schema';
@@ -42,6 +43,7 @@ export default function RootLayout() {
 
   return (
     <SQLiteProvider databaseName="stillonit.db" onInit={openDatabase}>
+      <KeepReminders />
       <StatusBar style="auto" />
       <Stack screenOptions={{ headerShown: false }} />
     </SQLiteProvider>

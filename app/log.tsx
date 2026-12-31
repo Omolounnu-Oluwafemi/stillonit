@@ -9,6 +9,7 @@ import { Screen } from '@/components/Screen';
 import { Txt } from '@/components/Txt';
 import { useToday } from '@/components/useToday';
 import { localDate, localTimestamp } from '@/data/clock';
+import { syncReminders } from '@/data/notify';
 import { logPage } from '@/data/plans';
 
 export default function Log() {
@@ -34,6 +35,7 @@ export default function Log() {
         id: sessionId, planId: plan.id, toPage: page.trim() === '' ? NaN : Number(page),
         startedAt: null, endedAt: localTimestamp(now),
       }, localDate(now));
+      syncReminders(db); // Stops tonight's evening reminder when the goal is met.
       router.replace({ pathname: '/done', params: { sessionId } });
     } catch (e) {
       setProblem(explain(e));

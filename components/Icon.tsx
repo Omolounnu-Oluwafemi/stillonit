@@ -1,7 +1,7 @@
 import type { ColorValue } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-// Same drawings as the tab bar in docs/screens/html/Main.html, plus a clock.
+// Same drawings as the tab bar in docs/screens/html/Main.html, plus a clock and the settings sliders.
 const paths = {
   today: ['M12 6C10 4 7 4 3 4.5V18.5C7 18 10 18 12 20C14 18 17 18 21 18.5V4.5C17 4 14 4 12 6ZM12 6V20'],
   plan: ['M4 6H20V20H4ZM4 10H20M8 3V7M16 3V7'],
@@ -12,6 +12,11 @@ const paths = {
   ],
   progress: ['M5 16H19V20H5ZM7 12H18V16H7ZM6 8H16V12H6Z'],
   clock: ['M3 12A9 9 0 1 0 21 12A9 9 0 1 0 3 12Z', 'M12 7V12L15.5 14'],
+  settings: [
+    'M4 7H12M18 7H20M4 17H6M12 17H20',
+    'M12 7A3 3 0 1 0 18 7A3 3 0 1 0 12 7Z',
+    'M6 17A3 3 0 1 0 12 17A3 3 0 1 0 6 17Z',
+  ],
 };
 
 /** Only decoration: put a label next to it, or on the button around it. */

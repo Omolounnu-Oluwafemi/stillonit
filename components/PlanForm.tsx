@@ -11,6 +11,7 @@ import { Labelled, Problem } from './Field';
 import { GoalCard } from './GoalCard';
 import { PickerField } from './PickerField';
 import { Screen } from './Screen';
+import { timeText } from './timeText';
 
 const FINISHES = ['1 month', '2 months', 'Pick a date'] as const;
 type Finish = (typeof FINISHES)[number];
@@ -88,7 +89,7 @@ export function PlanForm({ today, initial, isNew, preview, action, onSave }: Pro
       </Labelled>
       <PickerField
         label="Remind me at" mode="time" value={toDate(today, reminderTime)}
-        text={toDate(today, reminderTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+        text={timeText(reminderTime)}
         onChange={(d) => setReminderTime(localTime(d))}
       />
       <Problem message={problem} />

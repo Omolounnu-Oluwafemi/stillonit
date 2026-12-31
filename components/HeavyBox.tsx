@@ -1,6 +1,7 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
 import { localDate } from '@/data/clock';
+import { syncReminders } from '@/data/notify';
 import { changePlan, keepDate, type Reading } from '@/data/plans';
 import type { Weekdays } from '@/domain/plan';
 import { count, shortDate } from '@/domain/words';
@@ -25,6 +26,7 @@ export function HeavyBox({ heavy, plan, onDone }: Props) {
     setProblem(null);
     try {
       await task();
+      syncReminders(db);
       onDone();
     } catch (e) {
       setProblem(explain(e));

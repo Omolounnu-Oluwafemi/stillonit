@@ -9,6 +9,7 @@ import { goHome } from '@/components/goHome';
 import { Screen } from '@/components/Screen';
 import { useToday } from '@/components/useToday';
 import { localDate } from '@/data/clock';
+import { syncReminders } from '@/data/notify';
 import { saveNote, undoSession } from '@/data/plans';
 import { count } from '@/domain/words';
 
@@ -46,6 +47,7 @@ export default function Done() {
     setSaving(true);
     try {
       await undoSession(db, sessionId, localDate());
+      syncReminders(db);
       router.replace('/log');
     } catch (e) {
       setProblem(explain(e));

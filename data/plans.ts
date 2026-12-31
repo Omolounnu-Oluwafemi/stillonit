@@ -6,7 +6,7 @@ import {
 import { dailyGoal, readingSpeed, type Weekdays } from '../domain/plan';
 import { insertBook, type NewBook } from './books';
 import { inTurn, type Db } from './db';
-import { check, InputError } from './errors';
+import { check, InputError, isTime } from './errors';
 
 type BookRow = { id: string; title: string; author: string | null; first_page: number; last_page: number };
 type PlanRow = {
@@ -37,9 +37,6 @@ const NO_DAYS = 'Pick a later finish date or more reading days';
 
 const weekdaysToText = (days: Weekdays) => days.map((on) => (on ? '1' : '0')).join('');
 const textToWeekdays = (text: string) => [...text].map((c) => c === '1') as unknown as Weekdays;
-
-/** HH:MM, or null for no reminder. */
-const isTime = (time: string | null) => time === null || /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
 
 const bookSummary = (b: BookRow): BookSummary =>
   ({ id: b.id, title: b.title, author: b.author, firstPage: b.first_page, lastPage: b.last_page });
@@ -162,7 +159,7 @@ async function insertPlan(db: Db, input: NewPlan, today: string): Promise<string
   check(finishDate >= startDate, 'The finish date must be after the start date');
   check(weekdays.some(Boolean), 'Pick at least one reading day');
   check(hasReadingDay(startDate, finishDate, weekdays), NO_DAYS);
-  check(isTime(reminderTime), 'Pick a reminder time');
+  check(reminderTime === null || isTime(reminderTime), 'Pick a reminder time');
   check((await activePlan(db)) === null, 'Finish the book you are reading first');
 
   const id = randomUUID();
@@ -328,7 +325,7 @@ export function changePlan(
     check(row.status === 'active', 'You already finished this book');
     const plan = await openPlan(db, row, today);
     if (change.reminderTime !== undefined) {
-      check(isTime(change.reminderTime), 'Pick a reminder time');
+      check(change.reminderTime === null || isTime(change.reminderTime), 'Pick a reminder time');
       plan.row.reminder_time = change.reminderTime;
       await db.runAsync('UPDATE plans SET reminder_time = ? WHERE id = ?', [change.reminderTime, planId]);
     }

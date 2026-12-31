@@ -18,12 +18,12 @@ type Props = {
   minimum?: Date;
   onChange: (value: Date) => void;
 };
+type PickerProps = Omit<Props, 'text'> & { onClose: () => void };
 
 /** Looks like an input. A tap opens the date or time picker over the screen. */
 export function PickerField({ label, mode, value, text, minimum, onChange }: Props) {
   const colors = useColors();
   const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
   return (
     <Labelled label={label}>
       <Pressable
@@ -35,24 +35,29 @@ export function PickerField({ label, mode, value, text, minimum, onChange }: Pro
         <Txt kind="input" maxFontSizeMultiplier={1.2}>{text}</Txt>
         <Icon name={mode === 'date' ? 'plan' : 'clock'} color={colors.ink} size={20} />
       </Pressable>
-      {open && (Platform.OS === 'ios' ? (
-        <PickerSheet {...{ label, mode, value, minimum, onChange }} onClose={close} />
-      ) : (
-        // Android already shows its picker in a window of its own.
-        <DateTimePicker
-          mode={mode}
-          value={value}
-          minimumDate={minimum}
-          onValueChange={(_event, chosen) => { close(); onChange(chosen); }}
-          onDismiss={close}
-        />
-      ))}
+      {open && <Picker {...{ label, mode, value, minimum, onChange }} onClose={() => setOpen(false)} />}
     </Labelled>
   );
 }
 
+/** The open date or time picker, over the screen. */
+export function Picker(props: PickerProps) {
+  const { mode, value, minimum, onChange, onClose } = props;
+  if (Platform.OS === 'ios') return <PickerSheet {...props} />;
+  // Android already shows its picker in a window of its own.
+  return (
+    <DateTimePicker
+      mode={mode}
+      value={value}
+      minimumDate={minimum}
+      onValueChange={(_event, chosen) => { onClose(); onChange(chosen); }}
+      onDismiss={onClose}
+    />
+  );
+}
+
 /** The iPhone picker in a card at the bottom. Nothing changes until the reader taps Done. */
-function PickerSheet({ label, mode, value, minimum, onChange, onClose }: Omit<Props, 'text'> & { onClose: () => void }) {
+function PickerSheet({ label, mode, value, minimum, onChange, onClose }: PickerProps) {
   const colors = useColors();
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const { bottom } = useSafeAreaInsets();

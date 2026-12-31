@@ -487,7 +487,7 @@ describe('the database', () => {
   });
   it('upgrades a phone that already has a plan', async () => {
     await start(book100, '2027-01-10', everyDay);
-    await db.execAsync('ALTER TABLE plans DROP COLUMN accepted_daily_goal; PRAGMA user_version = 1;');
+    await db.execAsync('ALTER TABLE plans DROP COLUMN accepted_daily_goal; DROP TABLE profiles; PRAGMA user_version = 1;');
     await migrate(db);
     expect(await open(START)).toMatchObject({ kind: 'goal', heavy: null });
   });

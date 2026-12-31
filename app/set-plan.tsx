@@ -1,9 +1,10 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { goHome } from '@/components/goHome';
 import { PlanForm } from '@/components/PlanForm';
 import { localDate } from '@/data/clock';
+import { getPermission, syncReminders } from '@/data/notify';
 import { getReadingSpeed, startBook } from '@/data/plans';
 import { previewPlan } from '@/domain/days';
 import { finishAfterMonths } from '@/domain/plan';
@@ -31,7 +32,12 @@ export default function SetPlan() {
       action="Start this plan"
       onSave={async (choices) => {
         await startBook(db, book, choices, localDate());
-        goHome();
+        syncReminders(db);
+        // Now the reason for reminders is clear, so this is the time to ask. Someone who already answered isn't asked again.
+        const permission = await getPermission().catch(() => null);
+        if (permission !== 'ask') return goHome();
+        if (router.canDismiss()) router.dismissAll();
+        router.replace('/reminders');
       }}
     />
   );

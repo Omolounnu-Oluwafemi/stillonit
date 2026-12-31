@@ -56,6 +56,16 @@ const migrations = [
   `,
   // Remembers "Keep my date", so the app doesn't ask again every day.
   'ALTER TABLE plans ADD COLUMN accepted_daily_goal REAL;',
+  // The reader's own settings. One row, made here. Accounts fill in user_id later.
+  `
+  CREATE TABLE profiles (
+    user_id TEXT,
+    evening_reminder INTEGER NOT NULL DEFAULT 1 CHECK (evening_reminder IN (0, 1)),
+    quiet_start TEXT NOT NULL DEFAULT '22:00',
+    quiet_end TEXT NOT NULL DEFAULT '07:00'
+  );
+  INSERT INTO profiles DEFAULT VALUES;
+  `,
 ];
 
 /** Bring the database up to date. Safe to call every time the app opens. */

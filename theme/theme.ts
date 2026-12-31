@@ -43,4 +43,4 @@ export const type = {
 export const space = { screen: 20, gap: 16, box: 16, card: 20 };
 export const radius = { card: 24, box: 18, button: 14, input: 12, day: 9, swatch: 5, pill: 99 };
 export const minTouch = 44;
-export const size = { field: 48, pageField: 112, bars: 64, border: 1.5, tabBar: 62, day: 42, swatch: 16, outline: 2 };
+export const size = { field: 48, pageField: 112, bars: 64, border: 1.5, tabBar: 62, day: 42, swatch: 16, outline: 2, row: 60 };
