@@ -5,10 +5,19 @@ import { Gabarito_800ExtraBold } from '@expo-google-fonts/gabarito/800ExtraBold'
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { SQLiteProvider, type SQLiteDatabase } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { localDate } from '@/data/clock';
+import { closePastDays } from '@/data/plans';
+import { migrate } from '@/data/schema';
 
 SplashScreen.preventAutoHideAsync();
+
+async function openDatabase(db: SQLiteDatabase) {
+  await migrate(db);
+  await closePastDays(db, localDate());
+}
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
@@ -28,9 +37,9 @@ export default function RootLayout() {
   if (!ready) return null;
 
   return (
-    <>
+    <SQLiteProvider databaseName="stillonit.db" onInit={openDatabase}>
       <StatusBar style="auto" />
       <Stack screenOptions={{ headerShown: false }} />
-    </>
+    </SQLiteProvider>
   );
 }
