@@ -10,6 +10,8 @@ type Props = {
   title?: string;
   number?: string;
   unit?: string;
+  /** Slightly bigger title, for finishing the book. */
+  finish?: boolean;
   /** Slightly smaller number, for a range such as 6–7. */
   compact?: boolean;
   line?: string;
@@ -19,7 +21,7 @@ type Props = {
 };
 
 /** The yellow card. */
-export function GoalCard({ title, number, unit, compact = false, line, bookmark = true, children }: Props) {
+export function GoalCard({ title, finish = false, number, unit, compact = false, line, bookmark = true, children }: Props) {
   const colors = useColors();
   return (
     <View style={[styles.card, { backgroundColor: colors.sun }]}>
@@ -29,7 +31,7 @@ export function GoalCard({ title, number, unit, compact = false, line, bookmark 
         </Svg>
       )}
       {title !== undefined && (
-        <Txt kind="cardTitle" color="onSun" accessibilityRole="header" style={bookmark && styles.besideBookmark}>{title}</Txt>
+        <Txt kind={finish ? 'finishTitle' : 'cardTitle'} color="onSun" accessibilityRole="header" style={bookmark && styles.besideBookmark}>{title}</Txt>
       )}
       {number !== undefined && (
         <View accessible accessibilityRole="header" accessibilityLabel={`${number} ${unit ?? ''}`} style={styles.row}>

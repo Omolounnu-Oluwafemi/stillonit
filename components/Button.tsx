@@ -6,8 +6,8 @@ import { Txt } from './Txt';
 type Props = {
   title: string;
   onPress: () => void;
-  /** main: blue. dark: for yellow backgrounds. link: text only. */
-  kind?: 'main' | 'dark' | 'link';
+  /** main: blue. dark: for yellow backgrounds. plain: a quieter choice on a grey box. link: text only. */
+  kind?: 'main' | 'dark' | 'plain' | 'link';
   disabled?: boolean;
   /** Put a link in the middle instead of on the left. */
   centred?: boolean;
@@ -15,8 +15,8 @@ type Props = {
 
 export function Button({ title, onPress, kind = 'main', disabled = false, centred = false }: Props) {
   const colors = useColors();
-  const background = { main: colors.blue, dark: fixed.darkButton, link: undefined }[kind];
-  const text = { main: colors.on, dark: fixed.darkButtonText, link: colors.blue }[kind];
+  const background = { main: colors.blue, dark: fixed.darkButton, plain: colors.app, link: undefined }[kind];
+  const text = { main: colors.on, dark: fixed.darkButtonText, plain: colors.ink, link: colors.blue }[kind];
   return (
     <Pressable
       accessibilityRole="button"

@@ -1,6 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import {
-  afterSession, changeDays, closePast, describeToday, firstDays, hasReadingDay, isDate, minutesBetween, reachesTheEnd,
+  afterSession, changeDays, closePast, describeToday, firstDays, goalNow, hasReadingDay, isDate, minutesBetween, reachesTheEnd,
   type PlanState, type SavedDay, type TodaySummary,
 } from '../domain/days';
 import { dailyGoal, readingSpeed, type Weekdays } from '../domain/plan';
@@ -11,7 +11,8 @@ import { check } from './errors';
 type BookRow = { id: string; title: string; author: string | null; first_page: number; last_page: number };
 type PlanRow = {
   id: string; book_id: string; start_date: string; finish_date: string; weekdays: string;
-  reminder_time: string | null; original_daily_goal: number; status: 'active' | 'finished';
+  reminder_time: string | null; original_daily_goal: number;
+  accepted_daily_goal: number | null; status: 'active' | 'finished';
 };
 type LoadedPlan = { row: PlanRow; bookRow: BookRow; state: PlanState };
 
@@ -23,12 +24,22 @@ export type Today =
   | { kind: 'noBook' }
   /** A book was added, but its plan hasn't been made yet. */
   | { kind: 'noPlan'; book: BookSummary }
-  | (TodaySummary & { book: BookSummary; plan: PlanSummary });
+  | Reading;
+export type Reading = TodaySummary & { book: BookSummary; plan: PlanSummary; finished: FinishedBook | null };
+
+export type FinishedBook = {
+  /** Days with at least one session. */
+  daysRead: number;
+  notes: { id: string; text: string; page: number }[];
+};
 
 const NO_DAYS = 'Pick a later finish date or more reading days';
 
 const weekdaysToText = (days: Weekdays) => days.map((on) => (on ? '1' : '0')).join('');
 const textToWeekdays = (text: string) => [...text].map((c) => c === '1') as unknown as Weekdays;
+
+/** HH:MM, or null for no reminder. */
+const isTime = (time: string | null) => time === null || /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
 
 const bookSummary = (b: BookRow): BookSummary =>
   ({ id: b.id, title: b.title, author: b.author, firstPage: b.first_page, lastPage: b.last_page });
@@ -55,6 +66,7 @@ async function loadPlan(db: Db, row: PlanRow, today: string): Promise<LoadedPlan
       finishDate: row.finish_date,
       weekdays: textToWeekdays(row.weekdays),
       originalDailyGoal: row.original_daily_goal,
+      acceptedDailyGoal: row.accepted_daily_goal,
       pageReached: read?.page ?? bookRow.first_page - 1,
       readToday: read?.today === 1,
       days,
@@ -104,9 +116,19 @@ async function ownSpeed(db: Db): Promise<number | undefined> {
   return readingSpeed(rows.map((r) => ({ pages: r.pages, minutes: minutesBetween(r.startedAt, r.endedAt) }))) ?? undefined;
 }
 
+async function finishedBook(db: Db, planId: string): Promise<FinishedBook> {
+  const read = await db.getFirstAsync<{ days: number }>(
+    'SELECT COUNT(DISTINCT substr(ended_at, 1, 10)) AS days FROM sessions WHERE plan_id = ?', [planId]);
+  const notes = await db.getAllAsync<{ id: string; text: string; page: number }>(
+    'SELECT id, note AS text, to_page AS page FROM sessions WHERE plan_id = ? AND note IS NOT NULL ORDER BY to_page', [planId]);
+  return { daysRead: read?.days ?? 0, notes };
+}
+
 async function summarise(db: Db, { row, bookRow, state }: LoadedPlan, today: string) {
+  const summary = describeToday(state, today, await ownSpeed(db));
   return {
-    ...describeToday(state, today, await ownSpeed(db)),
+    ...summary,
+    finished: summary.kind === 'finished' ? await finishedBook(db, row.id) : null,
     book: bookSummary(bookRow),
     plan: {
       id: row.id, startDate: state.startDate, finishDate: state.finishDate, weekdays: state.weekdays,
@@ -140,7 +162,7 @@ async function insertPlan(db: Db, input: NewPlan, today: string): Promise<string
   check(finishDate >= startDate, 'The finish date must be after the start date');
   check(weekdays.some(Boolean), 'Pick at least one reading day');
   check(hasReadingDay(startDate, finishDate, weekdays), NO_DAYS);
-  check(reminderTime === null || /^([01]\d|2[0-3]):[0-5]\d$/.test(reminderTime), 'Pick a reminder time');
+  check(isTime(reminderTime), 'Pick a reminder time');
   check((await activePlan(db)) === null, 'Finish the book you are reading first');
 
   const id = randomUUID();
@@ -148,7 +170,7 @@ async function insertPlan(db: Db, input: NewPlan, today: string): Promise<string
   const goal = dailyGoal(pages, book.first_page - 1, startDate, finishDate, weekdays);
   const row: PlanRow = {
     id, book_id: bookId, start_date: startDate, finish_date: finishDate, weekdays: weekdaysToText(weekdays),
-    reminder_time: reminderTime, original_daily_goal: goal, status: 'active',
+    reminder_time: reminderTime, original_daily_goal: goal, accepted_daily_goal: null, status: 'active',
   };
   await db.runAsync(
     `INSERT INTO plans (id, book_id, start_date, finish_date, weekdays, reminder_time, original_daily_goal, status)
@@ -268,24 +290,56 @@ export function saveNote(db: Db, sessionId: string, note: string): Promise<void>
   });
 }
 
-/** Change the finish date, the reading days or both. The first daily goal stays, so "too heavy" keeps its meaning. */
+/** What the Change screen starts from, or null when no plan is running. */
+export function getPlanToChange(
+  db: Db, today: string,
+): Promise<{ planId: string; state: PlanState; reminderTime: string | null; speed: number | undefined } | null> {
+  return inTurn(db, async () => {
+    const row = await activePlan(db);
+    if (!row) return null;
+    const { state } = await openPlan(db, row, today);
+    return { planId: row.id, state, reminderTime: row.reminder_time, speed: await ownSpeed(db) };
+  });
+}
+
+/** "Keep my date": remember the heavy goal the reader agreed to. */
+export function keepDate(db: Db, planId: string, today: string): Promise<void> {
+  return inTurn(db, async () => {
+    const row = await findPlan(db, planId);
+    if (!row) throw new Error(`No plan ${planId}`);
+    const { state } = await openPlan(db, row, today);
+    await db.runAsync('UPDATE plans SET accepted_daily_goal = ? WHERE id = ?', [goalNow(state, today), planId]);
+  });
+}
+
+/**
+ * Change the finish date, the reading days or the reminder time.
+ * The first daily goal stays, so "too heavy" keeps its meaning.
+ */
 export function changePlan(
-  db: Db, planId: string, change: { finishDate?: string; weekdays?: Weekdays }, today: string,
+  db: Db, planId: string, change: { finishDate?: string; weekdays?: Weekdays; reminderTime?: string | null }, today: string,
 ): Promise<Today> {
   return inTurn(db, async () => {
     const row = await findPlan(db, planId);
     if (!row) throw new Error(`No plan ${planId}`);
     check(row.status === 'active', 'You already finished this book');
     const plan = await openPlan(db, row, today);
+    if (change.reminderTime !== undefined) {
+      check(isTime(change.reminderTime), 'Pick a reminder time');
+      plan.row.reminder_time = change.reminderTime;
+      await db.runAsync('UPDATE plans SET reminder_time = ? WHERE id = ?', [change.reminderTime, planId]);
+    }
     const finishDate = change.finishDate ?? plan.state.finishDate;
     const weekdays = change.weekdays ?? plan.state.weekdays;
+    // With the same days there is nothing to spread again.
+    if (finishDate === plan.state.finishDate && weekdaysToText(weekdays) === row.weekdays) return summarise(db, plan, today);
     check(isDate(finishDate) && finishDate >= today, 'Pick a finish date that hasn’t passed');
     check(weekdays.some(Boolean), 'Pick at least one reading day');
 
     const days = changeDays(plan.state, { finishDate, weekdays }, today);
-    const state: PlanState = { ...plan.state, finishDate, weekdays, days };
+    const state: PlanState = { ...plan.state, finishDate, weekdays, days, acceptedDailyGoal: null };
     check(reachesTheEnd(state), NO_DAYS);
-    await db.runAsync('UPDATE plans SET finish_date = ?, weekdays = ? WHERE id = ?', [finishDate, weekdaysToText(weekdays), planId]);
+    await db.runAsync('UPDATE plans SET finish_date = ?, weekdays = ?, accepted_daily_goal = NULL WHERE id = ?', [finishDate, weekdaysToText(weekdays), planId]);
     await saveDays(db, planId, plan.state.days, days);
     return summarise(db, { ...plan, state }, today);
   });

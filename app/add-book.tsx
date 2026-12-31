@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { Box } from '@/components/Box';
 import { Button } from '@/components/Button';
 import { explain } from '@/components/explain';
 import { Input, Problem } from '@/components/Field';
@@ -9,14 +10,11 @@ import { Txt } from '@/components/Txt';
 import { checkBook } from '@/data/books';
 import { pagesIn } from '@/domain/days';
 import { count } from '@/domain/words';
-import { radius, space } from '@/theme/theme';
-import { useColors } from '@/theme/useColors';
 
 const toPage = (text: string) => (text.trim() === '' ? NaN : Number(text));
 
 /** The PDF picker comes in step 4. Until then the reader types the pages. */
 export default function AddBook() {
-  const colors = useColors();
   const [title, setTitle] = useState('');
   const [first, setFirst] = useState('');
   const [last, setLast] = useState('');
@@ -53,12 +51,12 @@ export default function AddBook() {
         </View>
       </View>
       <Problem message={problem} />
-      <View style={[styles.box, { backgroundColor: colors.soft }]}>
+      <Box>
         {pages > 0 && <Txt kind="button">{count(pages, 'page')} to read</Txt>}
         <Txt kind="small" color="mute">
           Leave out the cover, the sources and any adverts. Start on the page where the reading starts.
         </Txt>
-      </View>
+      </Box>
     </Screen>
   );
 }
@@ -66,5 +64,4 @@ export default function AddBook() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 10 },
   half: { flex: 1 },
-  box: { borderRadius: radius.box, padding: space.box, gap: 8 },
 });

@@ -13,7 +13,7 @@ import { logPage } from '@/data/plans';
 
 export default function Log() {
   const db = useSQLiteContext();
-  const loaded = useToday();
+  const { loaded } = useToday();
   // One id for this visit, so a double tap can't save twice.
   const [sessionId] = useState(randomUUID);
   const [page, setPage] = useState('');

@@ -26,11 +26,14 @@ export const type = {
   slogan: { fontFamily: 'Gabarito_700Bold', fontSize: 26, lineHeight: 32 },
   lead: { fontFamily: 'Figtree_400Regular', fontSize: 18, lineHeight: 26 },
   cardTitle: { fontFamily: 'Gabarito_700Bold', fontSize: 40, lineHeight: 44 },
+  finishTitle: { fontFamily: 'Gabarito_700Bold', fontSize: 44, lineHeight: 48 },
   cardNumber: { fontFamily: 'Gabarito_800ExtraBold', fontSize: 56, lineHeight: 51 },
   cardUnit: { fontFamily: 'Gabarito_800ExtraBold', fontSize: 24, lineHeight: 28 },
   cardLine: { fontFamily: 'Figtree_500Medium', fontSize: 16, lineHeight: 24 },
   label: { fontFamily: 'Figtree_600SemiBold', fontSize: 14, lineHeight: 20 },
   choice: { fontFamily: 'Figtree_600SemiBold', fontSize: 16, lineHeight: 24 },
+  day: { fontFamily: 'Figtree_400Regular', fontSize: 13, lineHeight: 17 },
+  dayNumber: { fontFamily: 'Figtree_700Bold', fontSize: 13, lineHeight: 17 },
   tab: { fontFamily: 'Figtree_700Bold', fontSize: 13, lineHeight: 18 },
   // Typed text has no line height, because iPhone draws it off centre.
   input: { fontFamily: 'Figtree_500Medium', fontSize: 16 },
@@ -38,6 +41,6 @@ export const type = {
 } as const;
 
 export const space = { screen: 20, gap: 16, box: 16, card: 20 };
-export const radius = { card: 24, box: 18, button: 14, input: 12, pill: 99 };
+export const radius = { card: 24, box: 18, button: 14, input: 12, day: 9, swatch: 5, pill: 99 };
 export const minTouch = 44;
-export const size = { field: 48, pageField: 112, bars: 64, border: 1.5, tabBar: 62 };
+export const size = { field: 48, pageField: 112, bars: 64, border: 1.5, tabBar: 62, day: 42, swatch: 16, outline: 2 };

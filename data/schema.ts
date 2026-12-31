@@ -54,6 +54,8 @@ const migrations = [
   );
   CREATE INDEX sessions_plan ON sessions (plan_id);
   `,
+  // Remembers "Keep my date", so the app doesn't ask again every day.
+  'ALTER TABLE plans ADD COLUMN accepted_daily_goal REAL;',
 ];
 
 /** Bring the database up to date. Safe to call every time the app opens. */

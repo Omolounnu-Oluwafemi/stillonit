@@ -33,6 +33,9 @@ export function fullDate(date: string): string {
   return `${name.slice(0, 3)} ${day} ${month} ${year}`;
 }
 
+/** January 2027, from 2027-01 */
+export const monthName = (month: string) => `${MONTHS[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`;
+
 /** 1 page, 2 pages */
 export const count = (n: number, thing: string) => `${n} ${thing}${n === 1 ? '' : 's'}`;
 

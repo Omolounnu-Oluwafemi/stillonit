@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { previewChange } from '../domain/days';
 import { finishAfterMonths, type Weekdays } from '../domain/plan';
 import { addBook, type NewBook } from './books';
 import { localDate, localTime, localTimestamp, toDate } from './clock';
 import { inTurn, type Db } from './db';
-import { changePlan, closePastDays, createPlan, getToday, logPage, saveNote, startBook, undoSession, type Today } from './plans';
+import {
+  changePlan, closePastDays, createPlan, getPlanToChange, getToday, keepDate, logPage, saveNote, startBook, undoSession, type Today,
+} from './plans';
 import { migrate } from './schema';
 import { openTestDb } from './testDb';
 
@@ -323,6 +326,97 @@ describe('changing the plan', () => {
   });
 });
 
+describe('a heavy plan', () => {
+  const book275: NewBook = { title: 'First book', firstPage: 14, lastPage: 288 };
+  const MONDAY = '2027-02-08';
+  /** The Heavy drawing: on page 85, then nothing until 8 February. */
+  const heavyPlan = async () => {
+    const plan = await start(book275, FINISH, weekdays);
+    await read(plan, 85, '2027-01-14');
+    return plan;
+  };
+
+  it('asks with the numbers in the drawing', async () => {
+    await heavyPlan();
+    expect(await open(MONDAY)).toMatchObject({
+      heavy: { goalNow: 14, firstGoal: 7, lighterFinish: '2027-03-22' }, goal: { fromPage: 86, toPage: 99 },
+    });
+  });
+
+  it('Finish later: lighter from today, and it stops asking', async () => {
+    const plan = await heavyPlan();
+    expect(await changePlan(db, plan, { finishDate: '2027-03-22' }, MONDAY))
+      .toMatchObject({ heavy: null, goal: { fromPage: 86, pages: 7 }, plan: { finishDate: '2027-03-22' } });
+    await expectNoGaps(86, 288);
+  });
+
+  it('Read every day: same date, fewer pages', async () => {
+    const plan = await heavyPlan();
+    expect(await changePlan(db, plan, { weekdays: everyDay }, MONDAY))
+      .toMatchObject({ heavy: null, goal: { pages: 10 }, readingDaysLeft: 21, plan: { finishDate: FINISH } });
+    await expectNoGaps(86, 288);
+  });
+
+  it('Keep my date: changes no pages, and asks again only when it gets heavier', async () => {
+    const plan = await heavyPlan();
+    const before = (await open(MONDAY)).goal;
+    await keepDate(db, plan, MONDAY);
+    expect(await open(MONDAY)).toMatchObject({ heavy: null, goal: before });
+    await read(plan, 99, MONDAY);
+    expect((await open('2027-02-09')).heavy).toBeNull(); // kept up, so nothing to ask
+    expect((await open('2027-02-11')).heavy).toMatchObject({ firstGoal: 7 }); // two more missed days
+  });
+
+  it('never asks a reader who met every goal, even with tiny goals', async () => {
+    const plan = await start({ title: 'Tiny', firstPage: 1, lastPage: 45, chapters: [1, 9, 20, 31, 41].map((startPage) => ({ title: `${startPage}`, startPage })) }, '2027-01-31', everyDay);
+    for (const d of await days()) {
+      const today = await open(d.date);
+      expect(today.heavy).toBeNull();
+      if (today.goal) await read(plan, today.goal.toPage, d.date);
+    }
+  });
+});
+
+describe('the rest of step 2c', () => {
+  it('welcomes the reader back after 2 missed days, until they read', async () => {
+    const plan = await start(book240, FINISH, weekdays);
+    await keep(plan, 3); // to Tuesday 5 January
+    expect(await open('2027-01-07')).toMatchObject({ missedInARow: 1, welcomeBack: false });
+    expect(await open('2027-01-08')).toMatchObject({ missedInARow: 2, welcomeBack: true, pagesADay: 6 });
+    expect(await read(plan, 20, '2027-01-08')).toMatchObject({ welcomeBack: false });
+  });
+
+  it('shows what a finished book leaves behind', async () => {
+    const plan = await start(book100, '2027-01-10', everyDay);
+    await read(plan, 10, START, 'a');
+    await read(plan, 12, START, 'b');
+    await read(plan, 100, '2027-01-02', 'c');
+    await saveNote(db, 'c', 'Second');
+    await saveNote(db, 'a', 'First');
+    expect((await open('2027-01-03')).finished).toEqual({
+      daysRead: 2, notes: [{ id: 'a', text: 'First', page: 10 }, { id: 'c', text: 'Second', page: 100 }],
+    });
+  });
+
+  it('previews exactly what a change will do', async () => {
+    const plan = await start(book100, '2027-01-10', everyDay);
+    const { state } = (await getPlanToChange(db, START))!;
+    const change = { finishDate: '2027-01-19', weekdays: everyDay };
+    expect(previewChange(state, change, START)).toEqual({ fewest: 5, most: 5, minutes: 10, readingDays: 18, keepsToday: true });
+    expect(previewChange(state, { ...change, finishDate: START }, START)).toBeNull();
+    expect(await changePlan(db, plan, change, START)).toMatchObject({ readingDaysLeft: 19 });
+  });
+
+  it('changes only the reminder without moving any pages', async () => {
+    const plan = await start(book240, FINISH, weekdays);
+    await read(plan, 9, START);
+    const before = await days();
+    expect(await changePlan(db, plan, { finishDate: FINISH, weekdays, reminderTime: '07:30' }, START))
+      .toMatchObject({ plan: { reminderTime: '07:30' } });
+    expect(await days()).toEqual(before);
+  });
+});
+
 describe('adding a book and a plan', () => {
   it('says what is there before a plan', async () => {
     expect(await getToday(db, START)).toEqual({ kind: 'noBook' });
@@ -368,6 +462,12 @@ describe('the database', () => {
     await start(book100, '2027-01-10', everyDay);
     await migrate(db);
     expect(await rows('plan_days')).toBe(10);
+  });
+  it('upgrades a phone that already has a plan', async () => {
+    await start(book100, '2027-01-10', everyDay);
+    await db.execAsync('ALTER TABLE plans DROP COLUMN accepted_daily_goal; PRAGMA user_version = 1;');
+    await migrate(db);
+    expect(await open(START)).toMatchObject({ kind: 'goal', heavy: null });
   });
   it('undoes a task that fails, and carries on', async () => {
     await expect(inTurn(db, async () => {

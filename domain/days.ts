@@ -14,6 +14,8 @@ export type PlanState = {
   weekdays: Weekdays;
   /** Pages a day when the plan was first made. */
   originalDailyGoal: number;
+  /** Pages a day when the reader last chose to keep a heavy plan, or null. */
+  acceptedDailyGoal: number | null;
   /** The last page read, or firstPage - 1 before starting. */
   pageReached: number;
   /** True once a session has been saved today. */
@@ -72,24 +74,39 @@ export function afterSession(plan: PlanState, today: string): SavedDay[] {
   return respread({ ...plan, days }, addDays(today, 1));
 }
 
-/** The daily goal has passed 1.5 times the first one, and today's reading hasn't started. */
+/** Pages a day from today to the finish date. */
+export const goalNow = (plan: PlanState, today: string) =>
+  dailyGoal(plan.book, plan.pageReached, today, plan.finishDate, plan.weekdays);
+
+/** Nobody can read less than a page, so tiny plans count as 1 page a day. */
+const firstGoal = (plan: PlanState) => Math.max(1, plan.originalDailyGoal);
+
+/**
+ * The daily goal has passed 1.5 times the first one, and today's reading hasn't started.
+ * Only after a missed day: with short goals, chapter ends alone can push the last days past the limit.
+ */
 export function isHeavy(plan: PlanState, today: string): boolean {
   if (plan.readToday || dayOn(plan, today)?.status !== 'coming') return false;
-  return isTooHeavy(
-    dailyGoal(plan.book, plan.pageReached, today, plan.finishDate, plan.weekdays), plan.originalDailyGoal,
-  );
+  return plan.days.some((d) => d.status === 'missed') && isTooHeavy(goalNow(plan, today), firstGoal(plan));
 }
+
+/** After "Keep my date", ask again only when the goal has grown by another page a day. */
+const shouldAsk = (plan: PlanState, today: string) =>
+  isHeavy(plan, today) && (plan.acceptedDailyGoal === null || goalNow(plan, today) >= plan.acceptedDailyGoal + 1);
 
 /**
  * New finish date or reading days. Today's goal stays as it is, with two exceptions, both before any reading today:
  * the plan was too heavy, so the reader is asking for a lighter day, or today had no goal at all.
  */
-export function changeDays(
-  plan: PlanState, change: { finishDate: string; weekdays: Weekdays }, today: string,
-): SavedDay[] {
-  const todayIsOpen = !plan.readToday && (dayOn(plan, today) === undefined || isHeavy(plan, today));
-  return respread({ ...plan, ...change }, todayIsOpen ? today : addDays(today, 1));
-}
+export const changeDays = (plan: PlanState, change: PlanChange, today: string): SavedDay[] =>
+  respread({ ...plan, ...change }, changeStart(plan, today));
+
+export type PlanChange = { finishDate: string; weekdays: Weekdays };
+
+const changeStart = (plan: PlanState, today: string) =>
+  !plan.readToday && (dayOn(plan, today) === undefined || isHeavy(plan, today)) ? today : addDays(today, 1);
+
+const wholePages = (goal: number) => (Number.isFinite(goal) ? Math.max(1, Math.round(goal)) : 0);
 
 export type DaySummary = { date: string; fromPage: number; toPage: number; pages: number; minutes: number };
 
@@ -105,13 +122,19 @@ export type TodaySummary = {
   next: DaySummary | null;
   /** Every day of the plan, oldest first, for the page bars. */
   bars: { date: string; pages: number; status: SavedDay['status'] }[];
+  /** Every page the plan covers. */
+  bookPages: number;
   pagesLeft: number;
   readingDaysLeft: number;
   percentRead: number;
   /** Reading days missed in a row just before today. */
   missedInARow: number;
   finishDatePassed: boolean;
-  /** Set when the plan is too heavy: the goal now, the first goal, and a finish date that brings it back. */
+  /** Pages a day from here, as a whole number. */
+  pagesADay: number;
+  /** The reader is back after 2 or more missed days, and hasn't read yet today. */
+  welcomeBack: boolean;
+  /** Set when the app should ask about a heavy plan: the goal now, the first goal, and a date that brings it back. */
   heavy: { goalNow: number; firstGoal: number; lighterFinish: string } | null;
 };
 
@@ -146,30 +169,54 @@ export function describeToday(plan: PlanState, today: string, minutesPerPage?: n
     goalLeft: now?.status === 'coming' ? summary({ ...now, fromPage: Math.max(now.fromPage, pageReached + 1) }) : null,
     next: next ? summary(next) : null,
     bars: plan.days.map((d) => ({ date: d.date, pages: pagesIn(d), status: d.status })),
+    bookPages: pagesIn({ fromPage: book.firstPage, toPage: book.lastPage }),
     pagesLeft,
     readingDaysLeft: coming.length,
     percentRead: Math.round(((pageReached - book.firstPage + 1) / (book.lastPage - book.firstPage + 1)) * 100),
     missedInARow,
     finishDatePassed: today > plan.finishDate,
-    heavy: isHeavy(plan, today)
+    pagesADay: wholePages(goalNow(plan, today)),
+    welcomeBack: kind === 'goal' && !plan.readToday && missedInARow >= 2,
+    heavy: shouldAsk(plan, today)
       ? {
-          goalNow: dailyGoal(book, pageReached, today, plan.finishDate, plan.weekdays),
-          firstGoal: plan.originalDailyGoal,
-          lighterFinish: lighterFinish(book, pageReached, today, plan.weekdays, plan.originalDailyGoal),
+          goalNow: wholePages(goalNow(plan, today)),
+          firstGoal: wholePages(firstGoal(plan)),
+          lighterFinish: lighterFinish(book, pageReached, today, plan.weekdays, firstGoal(plan)),
         }
       : null,
   };
 }
 
+export type PlanPreview = { fewest: number; most: number; minutes: number; readingDays: number };
+
+const previewOf = (goal: number, count: number, minutesPerPage?: number): PlanPreview => ({
+  fewest: Math.max(1, Math.floor(goal)), most: Math.max(1, Math.ceil(goal)), minutes: minutesFor(goal, minutesPerPage), readingDays: count,
+});
+
 /** The numbers shown while the reader is still choosing a plan. Null when there are no reading days. */
 export function previewPlan(
   book: Book, startDate: string, finishDate: string, weekdays: Weekdays, minutesPerPage?: number,
-): { fewest: number; most: number; minutes: number; readingDays: number } | null {
+): PlanPreview | null {
   const count = readingDays(startDate, finishDate, weekdays).length;
   if (count === 0) return null;
   const goal = dailyGoal(book, book.firstPage - 1, startDate, finishDate, weekdays);
+  return previewOf(goal, count, minutesPerPage);
+}
+
+/** The same numbers for a change to a plan. Null when the change leaves too few reading days. */
+export function previewChange(
+  plan: PlanState, change: PlanChange, today: string, minutesPerPage?: number,
+): (PlanPreview & { keepsToday: boolean }) | null {
+  const days = changeDays(plan, change, today);
+  if (!reachesTheEnd({ ...plan, ...change, days })) return null;
+  const from = changeStart(plan, today);
+  const coming = days.filter((d) => d.status === 'coming');
+  const changed = coming.filter((d) => d.date >= from);
+  const shown = changed.length > 0 ? changed : coming;
+  const pages = shown.reduce((n, d) => n + pagesIn(d), 0);
   return {
-    fewest: Math.max(1, Math.floor(goal)), most: Math.ceil(goal), minutes: minutesFor(goal, minutesPerPage), readingDays: count,
+    ...previewOf(pages / shown.length, shown.length, minutesPerPage),
+    keepsToday: from > today && dayOn(plan, today)?.status === 'coming',
   };
 }
 

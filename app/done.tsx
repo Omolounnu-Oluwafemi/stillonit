@@ -16,7 +16,7 @@ import { count } from '@/domain/words';
 export default function Done() {
   const db = useSQLiteContext();
   const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
-  const loaded = useToday();
+  const { loaded } = useToday();
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
