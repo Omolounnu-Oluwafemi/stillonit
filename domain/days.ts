@@ -22,7 +22,8 @@ export type PlanState = {
   days: SavedDay[];
 };
 
-const pagesIn = (day: PlanDay) => day.toPage - day.fromPage + 1;
+/** How many pages from `fromPage` to `toPage`, both included. */
+export const pagesIn = (day: { fromPage: number; toPage: number }) => day.toPage - day.fromPage + 1;
 const dayOn = (plan: PlanState, date: string) => plan.days.find((d) => d.date === date);
 
 /** Keep the days before `from` and every closed day, then spread the rest of the book from there. */
@@ -57,12 +58,14 @@ export function closePast(plan: PlanState, today: string): SavedDay[] {
 }
 
 /**
- * After a session: today is done if its last page was reached, and the days after today are spread again.
+ * After a session is saved or undone: today is done only if its last page was reached, and the days after today
+ * are spread again.
  * A reader who is exactly on plan keeps the same days, so rounding doesn't slowly shift them.
  */
 export function afterSession(plan: PlanState, today: string): SavedDay[] {
   const days = plan.days.map((d): SavedDay =>
-    d.date === today && d.status === 'coming' && plan.pageReached >= d.toPage ? { ...d, status: 'done' } : d);
+    d.date === today && (d.status === 'coming' || d.status === 'done')
+      ? { ...d, status: plan.pageReached >= d.toPage ? 'done' : 'coming' } : d);
   const open = days.find((d) => d.date === today && d.status === 'coming');
   const next = days.find((d) => d.date > today && d.status === 'coming');
   if (next && next.fromPage === (open?.toPage ?? plan.pageReached) + 1) return days;
@@ -97,9 +100,11 @@ export type TodaySummary = {
    */
   kind: 'goal' | 'done' | 'rest' | 'notStarted' | 'outOfDays' | 'finished';
   goal: DaySummary | null;
-  /** Pages still to read to meet today's goal. */
-  pagesLeftToday: number;
+  /** The part of today's goal that is still to read. The same as `goal` until the first session. */
+  goalLeft: DaySummary | null;
   next: DaySummary | null;
+  /** Every day of the plan, oldest first, for the page bars. */
+  bars: { date: string; pages: number; status: SavedDay['status'] }[];
   pagesLeft: number;
   readingDaysLeft: number;
   percentRead: number;
@@ -138,8 +143,9 @@ export function describeToday(plan: PlanState, today: string, minutesPerPage?: n
   return {
     kind,
     goal: now ? summary(now) : null,
-    pagesLeftToday: now?.status === 'coming' ? now.toPage - pageReached : 0,
+    goalLeft: now?.status === 'coming' ? summary({ ...now, fromPage: Math.max(now.fromPage, pageReached + 1) }) : null,
     next: next ? summary(next) : null,
+    bars: plan.days.map((d) => ({ date: d.date, pages: pagesIn(d), status: d.status })),
     pagesLeft,
     readingDaysLeft: coming.length,
     percentRead: Math.round(((pageReached - book.firstPage + 1) / (book.lastPage - book.firstPage + 1)) * 100),
@@ -152,6 +158,18 @@ export function describeToday(plan: PlanState, today: string, minutesPerPage?: n
           lighterFinish: lighterFinish(book, pageReached, today, plan.weekdays, plan.originalDailyGoal),
         }
       : null,
+  };
+}
+
+/** The numbers shown while the reader is still choosing a plan. Null when there are no reading days. */
+export function previewPlan(
+  book: Book, startDate: string, finishDate: string, weekdays: Weekdays, minutesPerPage?: number,
+): { fewest: number; most: number; minutes: number; readingDays: number } | null {
+  const count = readingDays(startDate, finishDate, weekdays).length;
+  if (count === 0) return null;
+  const goal = dailyGoal(book, book.firstPage - 1, startDate, finishDate, weekdays);
+  return {
+    fewest: Math.max(1, Math.floor(goal)), most: Math.ceil(goal), minutes: minutesFor(goal, minutesPerPage), readingDays: count,
   };
 }
 

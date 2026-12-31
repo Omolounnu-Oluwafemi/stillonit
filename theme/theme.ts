@@ -8,7 +8,10 @@ export const dark: typeof light = {
   on: '#10122B', sun: '#E9B90F', red: '#FF7D90', line: '#3A3A46', field: '#85838F',
 };
 // These stay the same in both modes.
-export const fixed = { onSun: '#1B1A22', darkButton: '#1B1A22', darkButtonText: '#FFFFFF', badge: '#2340D9', bookmark: '#D92E4A' };
+export const fixed = { onSun: '#1B1A22', darkButton: '#1B1A22', darkButtonText: '#FFFFFF', badge: '#2340D9', bookmark: '#D92E4A', shade: '#1B1A2299' };
+
+// Only for the pictures.
+export const art = { cover: '#FF8FA0', page: '#FFFFFF', lines: '#C9CDE8' };
 
 // Load with @expo-google-fonts/gabarito and @expo-google-fonts/figtree
 export const type = {
@@ -18,8 +21,23 @@ export const type = {
   body: { fontFamily: 'Figtree_400Regular', fontSize: 16, lineHeight: 24 },
   button: { fontFamily: 'Figtree_700Bold', fontSize: 16, lineHeight: 24 },
   small: { fontFamily: 'Figtree_400Regular', fontSize: 14, lineHeight: 20 },
+  // Sizes the drawings use for one job only.
+  appName: { fontFamily: 'Gabarito_700Bold', fontSize: 60, lineHeight: 66 },
+  slogan: { fontFamily: 'Gabarito_700Bold', fontSize: 26, lineHeight: 32 },
+  lead: { fontFamily: 'Figtree_400Regular', fontSize: 18, lineHeight: 26 },
+  cardTitle: { fontFamily: 'Gabarito_700Bold', fontSize: 40, lineHeight: 44 },
+  cardNumber: { fontFamily: 'Gabarito_800ExtraBold', fontSize: 56, lineHeight: 51 },
+  cardUnit: { fontFamily: 'Gabarito_800ExtraBold', fontSize: 24, lineHeight: 28 },
+  cardLine: { fontFamily: 'Figtree_500Medium', fontSize: 16, lineHeight: 24 },
+  label: { fontFamily: 'Figtree_600SemiBold', fontSize: 14, lineHeight: 20 },
+  choice: { fontFamily: 'Figtree_600SemiBold', fontSize: 16, lineHeight: 24 },
+  tab: { fontFamily: 'Figtree_700Bold', fontSize: 13, lineHeight: 18 },
+  // Typed text has no line height, because iPhone draws it off centre.
+  input: { fontFamily: 'Figtree_500Medium', fontSize: 16 },
+  pageInput: { fontFamily: 'Gabarito_800ExtraBold', fontSize: 72 },
 } as const;
 
 export const space = { screen: 20, gap: 16, box: 16, card: 20 };
 export const radius = { card: 24, box: 18, button: 14, input: 12, pill: 99 };
 export const minTouch = 44;
+export const size = { field: 48, pageField: 112, bars: 64, border: 1.5, tabBar: 62 };

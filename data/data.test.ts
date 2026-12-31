@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { finishAfterMonths, type Weekdays } from '../domain/plan';
 import { addBook, type NewBook } from './books';
-import { localDate, localTimestamp } from './clock';
+import { localDate, localTime, localTimestamp, toDate } from './clock';
 import { inTurn, type Db } from './db';
-import { changePlan, closePastDays, createPlan, getToday, logPage, type Today } from './plans';
+import { changePlan, closePastDays, createPlan, getToday, logPage, saveNote, startBook, undoSession, type Today } from './plans';
 import { migrate } from './schema';
 import { openTestDb } from './testDb';
 
@@ -152,9 +152,9 @@ describe('logging a page', () => {
   it('keeps today’s goal fixed and moves only the days after it', async () => {
     const plan = await start(book100, '2027-01-10', everyDay);
     const partly = planOf(await read(plan, 4, START));
-    expect(partly).toMatchObject({ kind: 'goal', goal: { fromPage: 1, toPage: 10 }, pagesLeftToday: 6, next: { fromPage: 11 } });
+    expect(partly).toMatchObject({ kind: 'goal', goal: { fromPage: 1, toPage: 10 }, goalLeft: { fromPage: 5, pages: 6 }, next: { fromPage: 11 } });
     const met = planOf(await read(plan, 10, START));
-    expect(met).toMatchObject({ kind: 'done', pagesLeftToday: 0, percentRead: 10 });
+    expect(met).toMatchObject({ kind: 'done', goalLeft: null, percentRead: 10 });
     const ahead = planOf(await read(plan, 28, START));
     expect(ahead).toMatchObject({ kind: 'done', goal: { toPage: 10 }, next: { fromPage: 29, pages: 8 } });
     await expectNoGaps(29, 100);
@@ -195,6 +195,21 @@ describe('logging a page', () => {
     expect(await withStatus('done')).toEqual([START]);
   });
 
+  it('saves a note for the session', async () => {
+    const plan = await start(book100, '2027-01-10', everyDay);
+    await read(plan, 10, START, 'noted');
+    await saveNote(db, 'noted', '  Remember this ');
+    expect(await db.getFirstAsync('SELECT note FROM sessions', [])).toMatchObject({ note: 'Remember this' });
+  });
+
+  it('gives the page bars every day with its status', async () => {
+    const plan = await start(book100, '2027-01-10', everyDay);
+    await keep(plan, 1);
+    const { bars } = await open('2027-01-03');
+    expect(bars.map((b) => b.status).slice(0, 4)).toEqual(['done', 'missed', 'coming', 'coming']);
+    expect(bars.reduce((n, b) => n + (b.status === 'missed' ? 0 : b.pages), 0)).toBe(100);
+  });
+
   it('finishes the book', async () => {
     const plan = await start(book100, '2027-01-10', everyDay);
     expect(await read(plan, 100, START)).toMatchObject({ kind: 'finished', pagesLeft: 0, percentRead: 100 });
@@ -213,6 +228,55 @@ describe('logging a page', () => {
     expect(planOf(await timed(1, 1)).goal?.minutes).toBe(20);
     await timed(2, 2);
     expect(planOf(await timed(3, 3)).goal?.minutes).toBe(10);
+  });
+});
+
+describe('undoing a page', () => {
+  const plain = async () => (await days()).map((d) => [d.date, d.from_page, d.to_page, d.status]);
+
+  it('puts back a goal that was met', async () => {
+    const plan = await start(book240, FINISH, weekdays);
+    const before = await plain();
+    await read(plan, 6, START, 'oops');
+    expect(await withStatus('done')).toEqual([START]);
+    await undoSession(db, 'oops', START);
+    expect(await plain()).toEqual(before);
+    expect(await open(START)).toMatchObject({ kind: 'goal', pagesLeft: 240, plan: { pageReached: 0 } });
+    await undoSession(db, 'oops', START); // a second tap changes nothing
+    expect(await plain()).toEqual(before);
+  });
+
+  it('reopens a book finished by mistake', async () => {
+    const plan = await start(book100, '2027-01-10', everyDay);
+    await read(plan, 4, START);
+    await read(plan, 100, START, 'oops');
+    await undoSession(db, 'oops', START);
+    expect(await open(START)).toMatchObject({ kind: 'goal', goalLeft: { fromPage: 5, toPage: 10 }, plan: { pageReached: 4 } });
+    expect(await db.getFirstAsync('SELECT status FROM books', [])).toMatchObject({ status: 'reading' });
+    expect((await days()).at(-1)).toMatchObject({ date: '2027-01-10', to_page: 100 });
+    await expectNoGaps(1, 100);
+    expect(await read(plan, 10, START)).toMatchObject({ kind: 'done' });
+  });
+
+  it('keeps a goal that an earlier session met', async () => {
+    const plan = await start(book100, '2027-01-10', everyDay);
+    await read(plan, 10, START);
+    await read(plan, 90, START, 'oops');
+    await undoSession(db, 'oops', START);
+    expect(await open(START)).toMatchObject({ kind: 'done', plan: { pageReached: 10 }, next: { fromPage: 11 } });
+    await expectNoGaps(11, 100);
+  });
+
+  it('refuses once the day, the page or the book has moved on', async () => {
+    const plan = await start(book100, '2027-01-10', everyDay);
+    await read(plan, 5, START, 'first');
+    await read(plan, 10, START, 'second');
+    await expect(undoSession(db, 'first', START)).rejects.toThrow('the last page you saved');
+    await expect(undoSession(db, 'second', '2027-01-02')).rejects.toThrow('on the day you saved it');
+    await read(plan, 100, START, 'end');
+    await start(book240, FINISH, weekdays);
+    await expect(undoSession(db, 'end', START)).rejects.toThrow('You already started your next book');
+    expect(await rows('sessions')).toBe(3);
   });
 });
 
@@ -266,6 +330,14 @@ describe('adding a book and a plan', () => {
     expect(await getToday(db, START)).toMatchObject({ kind: 'noPlan', book: { title: 'Short book' } });
   });
 
+  it('saves a book and its plan together, or neither', async () => {
+    const plan = { startDate: START, finishDate: '2027-01-10', weekdays: everyDay, reminderTime: null };
+    await expect(startBook(db, book100, { ...plan, finishDate: '2026-12-01' }, START)).rejects.toThrow('after the start date');
+    expect(await rows('books')).toBe(0);
+    await startBook(db, book100, plan, START);
+    expect(await open(START)).toMatchObject({ kind: 'goal', book: { title: 'Short book' }, goal: { pages: 10 } });
+  });
+
   it('saves chapters with their last pages', async () => {
     await addBook(db, { ...book100, chapters: [{ title: 'One', startPage: 1 }, { title: 'Two', startPage: 41 }] });
     expect(await db.getAllAsync('SELECT title, start_page, end_page FROM chapters ORDER BY start_page', []))
@@ -310,5 +382,7 @@ describe('the database', () => {
     expect(localDate(now)).toBe('2027-01-05');
     expect(localTimestamp(now)).toMatch(/^2027-01-05T00:30:00[+-]\d\d:\d\d$/);
     expect(Date.parse(localTimestamp(now))).toBe(now.getTime());
+    expect(localDate(toDate('2027-03-28'))).toBe('2027-03-28');
+    expect(localTime(toDate('2027-03-28', '20:05'))).toBe('20:05');
   });
 });

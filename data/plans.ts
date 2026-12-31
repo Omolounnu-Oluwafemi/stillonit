@@ -4,6 +4,7 @@ import {
   type PlanState, type SavedDay, type TodaySummary,
 } from '../domain/days';
 import { dailyGoal, readingSpeed, type Weekdays } from '../domain/plan';
+import { insertBook, type NewBook } from './books';
 import { inTurn, type Db } from './db';
 import { check } from './errors';
 
@@ -123,36 +124,41 @@ export type NewPlan = {
 };
 
 /** Make a plan and all its days. Returns the plan id. */
-export function createPlan(db: Db, input: NewPlan, today: string): Promise<string> {
-  const { bookId, startDate, finishDate, weekdays, reminderTime } = input;
-  return inTurn(db, async () => {
-    const book = await db.getFirstAsync<BookRow>('SELECT * FROM books WHERE id = ?', [bookId]);
-    if (!book) throw new Error(`No book ${bookId}`);
-    check(isDate(startDate) && isDate(finishDate), 'Pick a start date and a finish date');
-    check(startDate >= today, 'Pick today or a later start date');
-    check(finishDate >= startDate, 'The finish date must be after the start date');
-    check(weekdays.some(Boolean), 'Pick at least one reading day');
-    check(hasReadingDay(startDate, finishDate, weekdays), NO_DAYS);
-    check(reminderTime === null || /^([01]\d|2[0-3]):[0-5]\d$/.test(reminderTime), 'Pick a reminder time');
-    check((await activePlan(db)) === null, 'Finish the book you are reading first');
+export const createPlan = (db: Db, input: NewPlan, today: string): Promise<string> =>
+  inTurn(db, () => insertPlan(db, input, today));
 
-    const id = randomUUID();
-    const pages = { firstPage: book.first_page, lastPage: book.last_page, chapters: [] };
-    const goal = dailyGoal(pages, book.first_page - 1, startDate, finishDate, weekdays);
-    const row: PlanRow = {
-      id, book_id: bookId, start_date: startDate, finish_date: finishDate, weekdays: weekdaysToText(weekdays),
-      reminder_time: reminderTime, original_daily_goal: goal, status: 'active',
-    };
-    await db.runAsync(
-      `INSERT INTO plans (id, book_id, start_date, finish_date, weekdays, reminder_time, original_daily_goal, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'active')`,
-      [id, bookId, startDate, finishDate, row.weekdays, reminderTime, goal],
-    );
-    await db.runAsync(`UPDATE books SET status = 'reading' WHERE id = ?`, [bookId]);
-    const { state } = await loadPlan(db, row, today);
-    await saveDays(db, id, [], firstDays(state));
-    return id;
-  });
+/** Save a new book and its plan together, so a book is never left without one. Returns the plan id. */
+export const startBook = (db: Db, book: NewBook, plan: Omit<NewPlan, 'bookId'>, today: string): Promise<string> =>
+  inTurn(db, async () => insertPlan(db, { ...plan, bookId: await insertBook(db, book) }, today));
+
+async function insertPlan(db: Db, input: NewPlan, today: string): Promise<string> {
+  const { bookId, startDate, finishDate, weekdays, reminderTime } = input;
+  const book = await db.getFirstAsync<BookRow>('SELECT * FROM books WHERE id = ?', [bookId]);
+  if (!book) throw new Error(`No book ${bookId}`);
+  check(isDate(startDate) && isDate(finishDate), 'Pick a start date and a finish date');
+  check(startDate >= today, 'Pick today or a later start date');
+  check(finishDate >= startDate, 'The finish date must be after the start date');
+  check(weekdays.some(Boolean), 'Pick at least one reading day');
+  check(hasReadingDay(startDate, finishDate, weekdays), NO_DAYS);
+  check(reminderTime === null || /^([01]\d|2[0-3]):[0-5]\d$/.test(reminderTime), 'Pick a reminder time');
+  check((await activePlan(db)) === null, 'Finish the book you are reading first');
+
+  const id = randomUUID();
+  const pages = { firstPage: book.first_page, lastPage: book.last_page, chapters: [] };
+  const goal = dailyGoal(pages, book.first_page - 1, startDate, finishDate, weekdays);
+  const row: PlanRow = {
+    id, book_id: bookId, start_date: startDate, finish_date: finishDate, weekdays: weekdaysToText(weekdays),
+    reminder_time: reminderTime, original_daily_goal: goal, status: 'active',
+  };
+  await db.runAsync(
+    `INSERT INTO plans (id, book_id, start_date, finish_date, weekdays, reminder_time, original_daily_goal, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'active')`,
+    [id, bookId, startDate, finishDate, row.weekdays, reminderTime, goal],
+  );
+  await db.runAsync(`UPDATE books SET status = 'reading' WHERE id = ?`, [bookId]);
+  const { state } = await loadPlan(db, row, today);
+  await saveDays(db, id, [], firstDays(state));
+  return id;
 }
 
 /**
@@ -221,6 +227,44 @@ export function logPage(db: Db, session: NewSession, today: string): Promise<Tod
       await db.runAsync(`UPDATE books SET status = 'finished' WHERE id = ?`, [row.book_id]);
     }
     return summarise(db, { ...plan, state: { ...read, days } }, today);
+  });
+}
+
+/**
+ * Take back the last session, for a page typed by mistake. Only on the day it was saved, because the plan
+ * has moved on by the next day. Undoing twice changes nothing.
+ */
+export function undoSession(db: Db, sessionId: string, today: string): Promise<void> {
+  return inTurn(db, async () => {
+    const session = await db.getFirstAsync<{ planId: string; day: string; isLast: number }>(
+      `SELECT plan_id AS planId, substr(ended_at, 1, 10) AS day,
+         to_page = (SELECT MAX(to_page) FROM sessions WHERE plan_id = s.plan_id) AS isLast
+       FROM sessions s WHERE id = ?`, [sessionId]);
+    if (!session) return;
+    const row = await findPlan(db, session.planId);
+    if (!row) throw new Error(`No plan ${session.planId}`);
+    check(session.day === today, 'You can only undo a page on the day you saved it');
+    check(session.isLast === 1, 'You can only undo the last page you saved');
+    const active = await activePlan(db);
+    check(active === null || active.id === row.id, 'You already started your next book');
+
+    await db.runAsync('DELETE FROM sessions WHERE id = ?', [sessionId]);
+    if (row.status === 'finished') {
+      await db.runAsync(`UPDATE plans SET status = 'active' WHERE id = ?`, [row.id]);
+      await db.runAsync(`UPDATE books SET status = 'reading' WHERE id = ?`, [row.book_id]);
+    }
+    const { state } = await loadPlan(db, row, today);
+    await saveDays(db, row.id, state.days, afterSession(state, today));
+  });
+}
+
+/** The reader's own minutes a page, or undefined until there are enough timed sessions. */
+export const getReadingSpeed = (db: Db): Promise<number | undefined> => inTurn(db, () => ownSpeed(db));
+
+/** Save the one thing the reader wants to remember from a session. */
+export function saveNote(db: Db, sessionId: string, note: string): Promise<void> {
+  return inTurn(db, async () => {
+    await db.runAsync('UPDATE sessions SET note = ? WHERE id = ?', [note.trim() || null, sessionId]);
   });
 }
 

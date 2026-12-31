@@ -1,7 +1,7 @@
 import type { ColorValue } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-// Same drawings as the tab bar in docs/screens/html/Main.html.
+// Same drawings as the tab bar in docs/screens/html/Main.html, plus a clock.
 const paths = {
   today: ['M12 6C10 4 7 4 3 4.5V18.5C7 18 10 18 12 20C14 18 17 18 21 18.5V4.5C17 4 14 4 12 6ZM12 6V20'],
   plan: ['M4 6H20V20H4ZM4 10H20M8 3V7M16 3V7'],
@@ -11,11 +11,13 @@ const paths = {
     'M15.5 4.8A3.3 3.3 0 0 1 15.5 11',
   ],
   progress: ['M5 16H19V20H5ZM7 12H18V16H7ZM6 8H16V12H6Z'],
+  clock: ['M3 12A9 9 0 1 0 21 12A9 9 0 1 0 3 12Z', 'M12 7V12L15.5 14'],
 };
 
-export function TabIcon({ name, color }: { name: keyof typeof paths; color: ColorValue }) {
+/** Only decoration: put a label next to it, or on the button around it. */
+export function Icon({ name, color, size = 24 }: { name: keyof typeof paths; color: ColorValue; size?: number }) {
   return (
-    <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       {paths[name].map((d) => (
         <Path key={d} d={d} stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
       ))}

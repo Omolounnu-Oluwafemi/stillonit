@@ -14,11 +14,10 @@ export type NewBook = {
   filePath?: string | null;
 };
 
-/** Save a book and its chapters. Returns the book id. */
-export async function addBook(db: Db, input: NewBook): Promise<string> {
+/** Throws an InputError when the details can't be right. */
+export function checkBook(input: NewBook): void {
   const { firstPage, lastPage, pageCount = lastPage, chapters = [] } = input;
-  const title = input.title.trim();
-  check(title !== '', 'Add a title');
+  check(input.title.trim() !== '', 'Add a title');
   check(Number.isInteger(firstPage) && firstPage >= 1, 'The first page must be 1 or more');
   check(Number.isInteger(lastPage) && lastPage >= firstPage, `The last page must be ${firstPage} or more`);
   check(Number.isInteger(pageCount) && pageCount >= lastPage, `This book has only ${pageCount} pages`);
@@ -29,21 +28,27 @@ export async function addBook(db: Db, input: NewBook): Promise<string> {
       `Check the start page of “${c.title}”`,
     );
   });
-  const ends = chapterEnds({ firstPage, lastPage, chapters });
+}
 
+/** Save a book and its chapters. Returns the book id. */
+export const addBook = (db: Db, input: NewBook): Promise<string> => inTurn(db, () => insertBook(db, input));
+
+/** The same, for use inside a task that is already in turn. */
+export async function insertBook(db: Db, input: NewBook): Promise<string> {
+  checkBook(input);
+  const { firstPage, lastPage, pageCount = lastPage, chapters = [] } = input;
+  const ends = chapterEnds({ firstPage, lastPage, chapters });
   const id = randomUUID();
-  await inTurn(db, async () => {
+  await db.runAsync(
+    `INSERT INTO books (id, title, author, page_count, first_page, last_page, file_path, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'new')`,
+    [id, input.title.trim(), input.author?.trim() || null, pageCount, firstPage, lastPage, input.filePath ?? null],
+  );
+  for (const [i, c] of chapters.entries()) {
     await db.runAsync(
-      `INSERT INTO books (id, title, author, page_count, first_page, last_page, file_path, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'new')`,
-      [id, title, input.author?.trim() || null, pageCount, firstPage, lastPage, input.filePath ?? null],
+      'INSERT INTO chapters (id, book_id, title, start_page, end_page) VALUES (?, ?, ?, ?, ?)',
+      [randomUUID(), id, c.title, c.startPage, ends[i]],
     );
-    for (const [i, c] of chapters.entries()) {
-      await db.runAsync(
-        'INSERT INTO chapters (id, book_id, title, start_page, end_page) VALUES (?, ?, ?, ?, ?)',
-        [randomUUID(), id, c.title, c.startPage, ends[i]],
-      );
-    }
-  });
+  }
   return id;
 }
