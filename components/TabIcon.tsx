@@ -1,0 +1,24 @@
+import type { ColorValue } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+
+// Same drawings as the tab bar in docs/screens/html/Main.html.
+const paths = {
+  today: ['M12 6C10 4 7 4 3 4.5V18.5C7 18 10 18 12 20C14 18 17 18 21 18.5V4.5C17 4 14 4 12 6ZM12 6V20'],
+  plan: ['M4 6H20V20H4ZM4 10H20M8 3V7M16 3V7'],
+  group: [
+    'M3 20C3 16 5.5 14 9 14C12.5 14 15 16 15 20M16 14.2C19 14.2 21 16 21 19',
+    'M5.5 8A3.5 3.5 0 1 0 12.5 8A3.5 3.5 0 1 0 5.5 8Z',
+    'M15.5 4.8A3.3 3.3 0 0 1 15.5 11',
+  ],
+  progress: ['M5 16H19V20H5ZM7 12H18V16H7ZM6 8H16V12H6Z'],
+};
+
+export function TabIcon({ name, color }: { name: keyof typeof paths; color: ColorValue }) {
+  return (
+    <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+      {paths[name].map((d) => (
+        <Path key={d} d={d} stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+      ))}
+    </Svg>
+  );
+}
