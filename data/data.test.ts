@@ -345,14 +345,14 @@ describe('a heavy plan', () => {
 
   it('Finish later: lighter from today, and it stops asking', async () => {
     const plan = await heavyPlan();
-    expect(await changePlan(db, plan, { finishDate: '2027-03-22' }, MONDAY))
+    expect(await changePlan(db, plan, { finishDate: '2027-03-22', answersHeavy: true }, MONDAY))
       .toMatchObject({ heavy: null, goal: { fromPage: 86, pages: 7 }, plan: { finishDate: '2027-03-22' } });
     await expectNoGaps(86, 288);
   });
 
   it('Read every day: same date, fewer pages', async () => {
     const plan = await heavyPlan();
-    expect(await changePlan(db, plan, { weekdays: everyDay }, MONDAY))
+    expect(await changePlan(db, plan, { weekdays: everyDay, answersHeavy: true }, MONDAY))
       .toMatchObject({ heavy: null, goal: { pages: 10 }, readingDaysLeft: 21, plan: { finishDate: FINISH } });
     await expectNoGaps(86, 288);
   });
@@ -365,6 +365,28 @@ describe('a heavy plan', () => {
     await read(plan, 99, MONDAY);
     expect((await open('2027-02-09')).heavy).toBeNull(); // kept up, so nothing to ask
     expect((await open('2027-02-11')).heavy).toMatchObject({ firstGoal: 7 }); // two more missed days
+  });
+
+  it('Keep my date: doesn’t say the plan was adjusted, but still welcomes the reader after the next gap', async () => {
+    const plan = await heavyPlan();
+    await keepDate(db, plan, MONDAY);
+    expect(await open(MONDAY)).toMatchObject({ heavy: null, welcomeBack: false, missedInARow: 16 });
+    await read(plan, 120, MONDAY); // ahead, so the next gap isn't heavier
+    expect(await open('2027-02-11')).toMatchObject({ heavy: null, welcomeBack: true });
+  });
+
+  it('compares with a faster plan the reader chose, not the first one', async () => {
+    const plan = await start(book275, FINISH, weekdays);
+    await changePlan(db, plan, { finishDate: '2027-01-31' }, START); // about 13 pages a day
+    await read(plan, 20, START);
+    expect((await open('2027-01-07')).heavy).toBeNull(); // 3 missed days: 16 pages is not far from 13
+    expect((await open('2027-01-18')).heavy).toMatchObject({ goalNow: 27, firstGoal: 13 });
+  });
+
+  it('still compares with the reader’s own plan after a heavy button', async () => {
+    const plan = await heavyPlan();
+    await changePlan(db, plan, { weekdays: everyDay, answersHeavy: true }, '2027-02-16');
+    expect((await open('2027-02-16')).heavy).toMatchObject({ goalNow: 16, firstGoal: 7 });
   });
 
   it('never asks a reader who met every goal, even with tiny goals', async () => {

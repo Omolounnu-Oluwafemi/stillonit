@@ -12,7 +12,7 @@ export type PlanState = {
   startDate: string;
   finishDate: string;
   weekdays: Weekdays;
-  /** Pages a day when the plan was first made. */
+  /** Pages a day in the plan the reader last chose: when it was made, or when they changed it themselves. */
   originalDailyGoal: number;
   /** Pages a day when the reader last chose to keep a heavy plan, or null. */
   acceptedDailyGoal: number | null;
@@ -134,7 +134,7 @@ export type TodaySummary = {
   pagesADay: number;
   /** The reader is back after 2 or more missed days, and hasn't read yet today. */
   welcomeBack: boolean;
-  /** Set when the app should ask about a heavy plan: the goal now, the first goal, and a date that brings it back. */
+  /** Set when the app should ask about a heavy plan: the goal now, the goal the reader chose, and a date that brings it back. */
   heavy: { goalNow: number; firstGoal: number; lighterFinish: string } | null;
 };
 
@@ -176,7 +176,8 @@ export function describeToday(plan: PlanState, today: string, minutesPerPage?: n
     missedInARow,
     finishDatePassed: today > plan.finishDate,
     pagesADay: wholePages(goalNow(plan, today)),
-    welcomeBack: kind === 'goal' && !plan.readToday && missedInARow >= 2,
+    // Right after "Keep my date" nothing was adjusted, so there is nothing to announce.
+    welcomeBack: kind === 'goal' && !plan.readToday && missedInARow >= 2 && goalNow(plan, today) !== plan.acceptedDailyGoal,
     heavy: shouldAsk(plan, today)
       ? {
           goalNow: wholePages(goalNow(plan, today)),
@@ -207,17 +208,23 @@ export function previewPlan(
 export function previewChange(
   plan: PlanState, change: PlanChange, today: string, minutesPerPage?: number,
 ): (PlanPreview & { keepsToday: boolean }) | null {
+  const result = goalAfterChange(plan, change, today);
+  return result && {
+    ...previewOf(result.goal, result.readingDays, minutesPerPage),
+    keepsToday: changeStart(plan, today) > today && dayOn(plan, today)?.status === 'coming',
+  };
+}
+
+/** Pages a day over the days a change can move. Null when the change leaves too few reading days. */
+export function goalAfterChange(
+  plan: PlanState, change: PlanChange, today: string,
+): { goal: number; readingDays: number } | null {
   const days = changeDays(plan, change, today);
   if (!reachesTheEnd({ ...plan, ...change, days })) return null;
-  const from = changeStart(plan, today);
   const coming = days.filter((d) => d.status === 'coming');
-  const changed = coming.filter((d) => d.date >= from);
-  const shown = changed.length > 0 ? changed : coming;
-  const pages = shown.reduce((n, d) => n + pagesIn(d), 0);
-  return {
-    ...previewOf(pages / shown.length, shown.length, minutesPerPage),
-    keepsToday: from > today && dayOn(plan, today)?.status === 'coming',
-  };
+  const changed = coming.filter((d) => d.date >= changeStart(plan, today));
+  const counted = changed.length > 0 ? changed : coming;
+  return { goal: counted.reduce((n, d) => n + pagesIn(d), 0) / counted.length, readingDays: counted.length };
 }
 
 /** Minutes between two timestamps. */

@@ -14,7 +14,7 @@ const EVERY_DAY: Weekdays = [true, true, true, true, true, true, true];
 
 type Props = { heavy: NonNullable<Reading['heavy']>; plan: Reading['plan']; onDone: () => void };
 
-/** Shown when the daily goal passes 1.5 times the first one. */
+/** Shown when the daily goal passes 1.5 times the one the reader planned. */
 export function HeavyBox({ heavy, plan, onDone }: Props) {
   const db = useSQLiteContext();
   const [saving, setSaving] = useState(false);
@@ -35,16 +35,16 @@ export function HeavyBox({ heavy, plan, onDone }: Props) {
   return (
     <Box alert>
       <Txt kind="section" accessibilityRole="header">This is getting heavy</Txt>
-      <Txt>You now need {count(heavy.goalNow, 'page')} a day. You started with {heavy.firstGoal}.</Txt>
+      <Txt>You now need {count(heavy.goalNow, 'page')} a day. You planned {heavy.firstGoal}.</Txt>
       <Problem message={problem} />
       <Button
         title={`Finish by ${shortDate(heavy.lighterFinish)} instead`} disabled={saving}
-        onPress={() => choose(() => changePlan(db, plan.id, { finishDate: heavy.lighterFinish }, localDate()))}
+        onPress={() => choose(() => changePlan(db, plan.id, { finishDate: heavy.lighterFinish, answersHeavy: true }, localDate()))}
       />
       {!plan.weekdays.every(Boolean) && (
         <Button
           kind="plain" title="Read every day" disabled={saving}
-          onPress={() => choose(() => changePlan(db, plan.id, { weekdays: EVERY_DAY }, localDate()))}
+          onPress={() => choose(() => changePlan(db, plan.id, { weekdays: EVERY_DAY, answersHeavy: true }, localDate()))}
         />
       )}
       <Button

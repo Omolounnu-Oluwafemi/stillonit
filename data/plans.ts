@@ -1,12 +1,12 @@
 import { randomUUID } from 'expo-crypto';
 import {
-  afterSession, changeDays, closePast, describeToday, firstDays, goalNow, hasReadingDay, isDate, minutesBetween, reachesTheEnd,
+  afterSession, changeDays, closePast, describeToday, firstDays, goalAfterChange, goalNow, hasReadingDay, isDate, minutesBetween,
   type PlanState, type SavedDay, type TodaySummary,
 } from '../domain/days';
 import { dailyGoal, readingSpeed, type Weekdays } from '../domain/plan';
 import { insertBook, type NewBook } from './books';
 import { inTurn, type Db } from './db';
-import { check } from './errors';
+import { check, InputError } from './errors';
 
 type BookRow = { id: string; title: string; author: string | null; first_page: number; last_page: number };
 type PlanRow = {
@@ -314,10 +314,13 @@ export function keepDate(db: Db, planId: string, today: string): Promise<void> {
 
 /**
  * Change the finish date, the reading days or the reminder time.
- * The first daily goal stays, so "too heavy" keeps its meaning.
+ * "Too heavy" then compares with the new plan, because the reader chose it. The buttons on the heavy box pass
+ * `answersHeavy`, which keeps the old comparison: they are a repair, not a new plan.
  */
 export function changePlan(
-  db: Db, planId: string, change: { finishDate?: string; weekdays?: Weekdays; reminderTime?: string | null }, today: string,
+  db: Db, planId: string,
+  change: { finishDate?: string; weekdays?: Weekdays; reminderTime?: string | null; answersHeavy?: boolean },
+  today: string,
 ): Promise<Today> {
   return inTurn(db, async () => {
     const row = await findPlan(db, planId);
@@ -337,9 +340,14 @@ export function changePlan(
     check(weekdays.some(Boolean), 'Pick at least one reading day');
 
     const days = changeDays(plan.state, { finishDate, weekdays }, today);
-    const state: PlanState = { ...plan.state, finishDate, weekdays, days, acceptedDailyGoal: null };
-    check(reachesTheEnd(state), NO_DAYS);
-    await db.runAsync('UPDATE plans SET finish_date = ?, weekdays = ?, accepted_daily_goal = NULL WHERE id = ?', [finishDate, weekdaysToText(weekdays), planId]);
+    const after = goalAfterChange(plan.state, { finishDate, weekdays }, today);
+    if (!after) throw new InputError(NO_DAYS);
+    const originalDailyGoal = change.answersHeavy ? plan.state.originalDailyGoal : after.goal;
+    const state: PlanState = { ...plan.state, finishDate, weekdays, days, originalDailyGoal, acceptedDailyGoal: null };
+    await db.runAsync(
+      'UPDATE plans SET finish_date = ?, weekdays = ?, original_daily_goal = ?, accepted_daily_goal = NULL WHERE id = ?',
+      [finishDate, weekdaysToText(weekdays), originalDailyGoal, planId],
+    );
     await saveDays(db, planId, plan.state.days, days);
     return summarise(db, { ...plan, state }, today);
   });
