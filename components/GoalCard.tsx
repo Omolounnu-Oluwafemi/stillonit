@@ -46,12 +46,35 @@ export function GoalCard({ title, finish = false, number, unit, compact = false,
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: radius.card, padding: space.card, paddingTop: 22, overflow: 'hidden' },
-  bookmark: { position: 'absolute', right: space.card, top: 0 },
-  above: { marginBottom: 14 },
-  besideBookmark: { paddingRight: 40 },
-  row: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-  unit: { flexShrink: 1 },
-  line: { marginTop: 12 },
-  action: { marginTop: space.card },
+  card: { 
+    borderRadius: radius.card, 
+    padding: space.card, 
+    paddingTop: 22, 
+    overflow: 'hidden' 
+  },
+  bookmark: { 
+    position: 'absolute', 
+    right: space.card, 
+    top: 0 
+  },
+  above: { 
+    marginBottom: 14 
+  },
+  besideBookmark: { 
+    paddingRight: 40 
+  },
+  row: { 
+    flexDirection: 'row', 
+    alignItems: 'baseline', 
+    gap: 8 
+  },
+  unit: { 
+    flexShrink: 1 
+  },
+  line: { 
+    marginTop: 12 
+  },
+  action: { 
+    marginTop: space.card 
+  },
 });
