@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { previewChange } from '../domain/days';
 import { finishAfterMonths, type Weekdays } from '../domain/plan';
-import { addBook, type NewBook } from './books';
+import { addBook, saveTextZoom, type NewBook } from './books';
 import { localDate, localTime, localTimestamp, toDate } from './clock';
 import { inTurn, type Db } from './db';
 import {
@@ -487,9 +487,34 @@ describe('the database', () => {
   });
   it('upgrades a phone that already has a plan', async () => {
     await start(book100, '2027-01-10', everyDay);
-    await db.execAsync('ALTER TABLE plans DROP COLUMN accepted_daily_goal; DROP TABLE profiles; PRAGMA user_version = 1;');
+    await db.execAsync('ALTER TABLE plans DROP COLUMN accepted_daily_goal; DROP TABLE profiles; ALTER TABLE books DROP COLUMN text_zoom; PRAGMA user_version = 1;');
     await migrate(db);
     expect(await open(START)).toMatchObject({ kind: 'goal', heavy: null });
+  });
+  it('saves one session that grows while reading a PDF', async () => {
+    const plan = await start(book100, '2027-01-10', everyDay); // 10 pages a day
+    for (const page of [1, 2, 3, 3, 2]) await read(plan, page, START, 'pdf');
+    expect(await rows('sessions')).toBe(1);
+    expect(await open(START)).toMatchObject({ kind: 'goal', goalLeft: { fromPage: 4, toPage: 10, pages: 7 } });
+    for (let page = 4; page <= 12; page++) await read(plan, page, START, 'pdf');
+    expect(await open(START)).toMatchObject({ kind: 'done', plan: { pageReached: 12 } });
+    await expectNoGaps(13, 100);
+    await undoSession(db, 'pdf', START);
+    expect(await open(START)).toMatchObject({ kind: 'goal', plan: { pageReached: 0 } });
+  });
+  it('never moves yesterday’s pages to today', async () => {
+    const plan = await start(book100, '2027-01-10', everyDay);
+    await read(plan, 5, START, 'late');
+    await expect(read(plan, 6, '2027-01-02', 'late')).rejects.toThrow('midnight');
+    await read(plan, 6, '2027-01-02', 'new');
+    expect(await rows('sessions')).toBe(2);
+  });
+  it('remembers the text size of each book', async () => {
+    await start(book100, '2027-01-10', everyDay);
+    const { book } = await open(START);
+    expect(book.textZoom).toBe(1);
+    await saveTextZoom(db, book.id, 1.3);
+    expect((await open(START)).book.textZoom).toBe(1.3);
   });
   it('undoes a task that fails, and carries on', async () => {
     await expect(inTurn(db, async () => {

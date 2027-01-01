@@ -51,6 +51,6 @@ const styles = StyleSheet.create({
   besideBookmark: { paddingRight: 40 },
   row: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   unit: { flexShrink: 1 },
-  line: { marginTop: 10 },
-  action: { marginTop: space.gap },
+  line: { marginTop: 12 },
+  action: { marginTop: space.card },
 });

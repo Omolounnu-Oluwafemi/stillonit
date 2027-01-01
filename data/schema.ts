@@ -66,6 +66,8 @@ const migrations = [
   );
   INSERT INTO profiles DEFAULT VALUES;
   `,
+  // How much bigger the reader wants this book's pages. Margins differ between books.
+  'ALTER TABLE books ADD COLUMN text_zoom REAL NOT NULL DEFAULT 1;',
 ];
 
 /** Bring the database up to date. Safe to call every time the app opens. */

@@ -23,11 +23,25 @@
         }
       ],
       "expo-sqlite",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      [
+        "react-native-blob-util",
+        {
+          "iosBackgroundSessions": false
+        }
+      ],
+      "@config-plugins/react-native-pdf",
+      "./plugins/withoutPush"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "ios": {
+      "bundleIdentifier": "com.stillonit.app"
+    },
+    "android": {
+      "package": "com.stillonit.app"
     }
   }
 }

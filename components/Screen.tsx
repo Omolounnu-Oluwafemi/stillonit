@@ -17,15 +17,18 @@ type Props = {
   sunny?: boolean;
   /** Inside the tabs, the tab bar already covers the bottom safe area. */
   inTabs?: boolean;
+  /** More space between the parts, for a screen with only a few of them. */
+  roomy?: boolean;
 };
 
 const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 /** Safe areas, scrolling, the keyboard and the page edges, the same on every screen. */
-export function Screen({ children, title, footer, sunny = false, inTabs = false }: Props) {
+export function Screen({ children, title, footer, sunny = false, inTabs = false, roomy = false }: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const bottom = inTabs ? space.screen : Math.max(insets.bottom, space.screen);
+  const top = insets.top + (inTabs ? space.section : space.gap);
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -34,7 +37,7 @@ export function Screen({ children, title, footer, sunny = false, inTabs = false 
       <ScrollView
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + space.gap, paddingBottom: footer ? space.gap : bottom }]}
+        contentContainerStyle={[styles.content, roomy && styles.roomy, { paddingTop: top, paddingBottom: footer ? space.gap : bottom }]}
       >
         {title !== undefined && (
           <>
@@ -51,5 +54,6 @@ export function Screen({ children, title, footer, sunny = false, inTabs = false 
 
 const styles = StyleSheet.create({
   content: { flexGrow: 1, paddingHorizontal: space.screen, gap: space.gap },
+  roomy: { gap: space.section },
   footer: { paddingHorizontal: space.screen, paddingTop: 12, gap: 8 },
 });

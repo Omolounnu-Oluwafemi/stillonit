@@ -8,7 +8,7 @@ import { insertBook, type NewBook } from './books';
 import { inTurn, type Db } from './db';
 import { check, InputError, isTime } from './errors';
 
-type BookRow = { id: string; title: string; author: string | null; first_page: number; last_page: number };
+type BookRow = { id: string; title: string; author: string | null; first_page: number; last_page: number; file_path: string | null; text_zoom: number };
 type PlanRow = {
   id: string; book_id: string; start_date: string; finish_date: string; weekdays: string;
   reminder_time: string | null; original_daily_goal: number;
@@ -16,7 +16,7 @@ type PlanRow = {
 };
 type LoadedPlan = { row: PlanRow; bookRow: BookRow; state: PlanState };
 
-export type BookSummary = { id: string; title: string; author: string | null; firstPage: number; lastPage: number };
+export type BookSummary = { id: string; title: string; author: string | null; firstPage: number; lastPage: number; filePath: string | null; textZoom: number };
 export type PlanSummary = {
   id: string; startDate: string; finishDate: string; weekdays: Weekdays; reminderTime: string | null; pageReached: number;
 };
@@ -39,7 +39,7 @@ const weekdaysToText = (days: Weekdays) => days.map((on) => (on ? '1' : '0')).jo
 const textToWeekdays = (text: string) => [...text].map((c) => c === '1') as unknown as Weekdays;
 
 const bookSummary = (b: BookRow): BookSummary =>
-  ({ id: b.id, title: b.title, author: b.author, firstPage: b.first_page, lastPage: b.last_page });
+  ({ id: b.id, title: b.title, author: b.author, firstPage: b.first_page, lastPage: b.last_page, filePath: b.file_path, textZoom: b.text_zoom });
 
 // --- Loading and saving. These run inside a task that is already in turn. ---
 
@@ -205,7 +205,10 @@ export function getToday(db: Db, today: string): Promise<Today> {
 }
 
 export type NewSession = {
-  /** Made by the screen with randomUUID, so saving the same session twice counts once. */
+  /**
+   * Made by the screen with randomUUID, so saving the same session twice counts once.
+   * The reader saves the same session again with a later page each time a page is finished.
+   */
   id: string;
   planId: string;
   /** The last page the reader finished. */
@@ -224,8 +227,11 @@ export function logPage(db: Db, session: NewSession, today: string): Promise<Tod
     const row = await findPlan(db, planId);
     if (!row) throw new Error(`No plan ${planId}`);
     const plan = await openPlan(db, row, today);
-    const saved = await db.getFirstAsync('SELECT id FROM sessions WHERE id = ?', [id]);
-    if (saved) return summarise(db, plan, today);
+    const saved = await db.getFirstAsync<{ toPage: number; day: string }>(
+      'SELECT to_page AS toPage, substr(ended_at, 1, 10) AS day FROM sessions WHERE id = ?', [id]);
+    if (saved && toPage <= saved.toPage) return summarise(db, plan, today);
+    // Otherwise yesterday's pages would move to today.
+    if (saved && saved.day !== today) throw new Error('Start a new session after midnight');
 
     check(row.status === 'active', 'You already finished this book');
     const { book, pageReached } = plan.state;
@@ -234,10 +240,14 @@ export function logPage(db: Db, session: NewSession, today: string): Promise<Tod
       Number.isInteger(toPage) && toPage >= firstNew && toPage <= book.lastPage,
       firstNew === book.lastPage ? `Enter page ${firstNew}.` : `Enter a page from ${firstNew} to ${book.lastPage}.`,
     );
-    await db.runAsync(
-      'INSERT INTO sessions (id, plan_id, started_at, ended_at, from_page, to_page, note) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [id, planId, startedAt, endedAt, firstNew, toPage, session.note?.trim() || null],
-    );
+    if (saved) {
+      await db.runAsync('UPDATE sessions SET to_page = ?, ended_at = ? WHERE id = ?', [toPage, endedAt, id]);
+    } else {
+      await db.runAsync(
+        'INSERT INTO sessions (id, plan_id, started_at, ended_at, from_page, to_page, note) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [id, planId, startedAt, endedAt, firstNew, toPage, session.note?.trim() || null],
+      );
+    }
     const read: PlanState = { ...plan.state, pageReached: toPage, readToday: true };
     const days = afterSession(read, today);
     await saveDays(db, planId, read.days, days);

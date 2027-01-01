@@ -1,7 +1,9 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
+import { View } from 'react-native';
 import { Button } from '@/components/Button';
+import { Celebration, FallingPetals } from '@/components/Celebration';
 import { explain } from '@/components/explain';
 import { Input, Problem } from '@/components/Field';
 import { GoalCard } from '@/components/GoalCard';
@@ -55,19 +57,24 @@ export default function Done() {
     }
   };
 
+  const celebrate = today.kind === 'done' || today.kind === 'finished';
+
   return (
-    <Screen
-      footer={
-        <>
-          <Button title="Save and close" onPress={save} disabled={saving} />
-          <Button kind="link" centred title="Skip" onPress={goHome} />
-        </>
-      }
-    >
-      <GoalCard title={title} line={line} />
-      <Button kind="link" title="Wrong page? Undo" onPress={undo} disabled={saving} />
-      <Input label="What is one thing you want to remember?" value={note} onChangeText={setNote} maxLength={500} />
-      <Problem message={problem} />
-    </Screen>
+    <View style={{ flex: 1 }}>
+      <Screen
+        footer={
+          <>
+            <Button title="Save and close" onPress={save} disabled={saving} />
+            <Button kind="link" centred title="Skip" onPress={goHome} />
+          </>
+        }
+      >
+        {celebrate ? <Celebration title={title} line={line} /> : <GoalCard title={title} line={line} />}
+        <Button kind="link" title="Wrong page? Undo" onPress={undo} disabled={saving} />
+        <Input label="What is one thing you want to remember?" value={note} onChangeText={setNote} maxLength={500} />
+        <Problem message={problem} />
+      </Screen>
+      {celebrate && <FallingPetals />}
+    </View>
   );
 }

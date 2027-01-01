@@ -5,6 +5,7 @@ import { Button } from '@/components/Button';
 import { GoalCard } from '@/components/GoalCard';
 import { HeavyBox } from '@/components/HeavyBox';
 import { PageBars } from '@/components/PageBars';
+import { canReadPdfs } from '@/components/PdfPages';
 import { Screen } from '@/components/Screen';
 import { Txt } from '@/components/Txt';
 import { useToday } from '@/components/useToday';
@@ -12,18 +13,20 @@ import type { FinishedBook, Reading } from '@/data/plans';
 import { count, longDate, pageRange, shortDate } from '@/domain/words';
 
 const openLog = () => router.push('/log');
+/** The PDF, or the page question for a paper copy. */
+const openBook = (today: Reading) => router.push(today.book.filePath && canReadPdfs ? '/reader' : '/log');
 const LogLink = () => <Button kind="link" title="I read on paper, log my page" onPress={openLog} />;
 
 /** Main, RestDay, Back, Heavy, Passed and Finished in docs/screens are all this screen on different days. */
 export default function Today() {
   const { loaded, reload } = useToday();
-  if (!loaded) return <Screen inTabs />;
+  if (!loaded) return <Screen inTabs roomy />;
   const { date, today } = loaded;
   if (today.kind === 'noBook' || today.kind === 'noPlan') return <Redirect href="/welcome" />;
   if (today.finished) return <Finished pages={today.bookPages} book={today.finished} />;
 
   return (
-    <Screen inTabs>
+    <Screen inTabs roomy>
       <View style={styles.header}>
         <Txt kind="small" color="mute">{longDate(date)}</Txt>
         <Txt kind="section" accessibilityRole="header">{today.book.title}</Txt>
@@ -64,7 +67,7 @@ function Goal({ today }: { today: Reading }) {
       unit={goalLeft.pages === goal.pages ? `${pages} today` : `${pages} left today`}
       line={`${pageRange(goalLeft)}, about ${count(goalLeft.minutes, 'minute')}`}
     >
-      <Button kind="dark" title="Start reading" onPress={openLog} />
+      <Button kind="dark" title="Start reading" onPress={() => openBook(today)} />
     </GoalCard>
   );
 }
@@ -74,7 +77,7 @@ function NoGoal({ today }: { today: Reading }) {
   const { next } = today;
   return (
     <GoalCard title={title} line={next ? `Next: ${count(next.pages, 'page')} on ${shortDate(next.date)}` : undefined}>
-      <Button kind="dark" title="Read ahead" onPress={openLog} />
+      <Button kind="dark" title="Read ahead" onPress={() => openBook(today)} />
     </GoalCard>
   );
 }
@@ -109,7 +112,7 @@ function OutOfDays({ today }: { today: Reading }) {
 
 function Finished({ pages, book }: { pages: number; book: FinishedBook }) {
   return (
-    <Screen inTabs>
+    <Screen inTabs roomy>
       <GoalCard finish title="You finished the book" line={`${count(pages, 'page')} in ${count(book.daysRead, 'reading day')}`}>
         <Button kind="dark" title="Choose my next book" onPress={() => router.push('/add-book')} />
       </GoalCard>
@@ -134,8 +137,8 @@ function Finished({ pages, book }: { pages: number; book: FinishedBook }) {
 }
 
 const styles = StyleSheet.create({
-  header: { gap: 2 },
-  progress: { gap: 8 },
+  header: { gap: 4 },
+  progress: { gap: 12 },
   notes: { gap: 10 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
 });

@@ -11,7 +11,7 @@ export const dark: typeof light = {
 export const fixed = { onSun: '#1B1A22', darkButton: '#1B1A22', darkButtonText: '#FFFFFF', badge: '#2340D9', bookmark: '#D92E4A', shade: '#1B1A2299' };
 
 // Only for the pictures.
-export const art = { cover: '#FF8FA0', page: '#FFFFFF', lines: '#C9CDE8' };
+export const art = { cover: '#FF8FA0', page: '#FFFFFF', lines: '#C9CDE8', leaf: '#1F8A5B' };
 
 // Load with @expo-google-fonts/gabarito and @expo-google-fonts/figtree
 export const type = {
@@ -40,7 +40,7 @@ export const type = {
   pageInput: { fontFamily: 'Gabarito_800ExtraBold', fontSize: 72 },
 } as const;
 
-export const space = { screen: 20, gap: 16, box: 16, card: 20 };
-export const radius = { card: 24, box: 18, button: 14, input: 12, day: 9, swatch: 5, pill: 99 };
+export const space = { screen: 20, gap: 16, section: 24, box: 16, card: 20 };
+export const radius = { card: 24, box: 18, button: 14, input: 12, day: 9, swatch: 5, pill: 99, page: 6 };
 export const minTouch = 44;
-export const size = { field: 48, pageField: 112, bars: 64, border: 1.5, tabBar: 62, day: 42, swatch: 16, outline: 2, row: 60 };
+export const size = { field: 48, pageField: 112, bars: 64, border: 1.5, tabBar: 62, day: 42, swatch: 16, outline: 2, row: 60, pick: 210 };

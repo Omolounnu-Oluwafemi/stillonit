@@ -52,3 +52,7 @@ export async function insertBook(db: Db, input: NewBook): Promise<string> {
   }
   return id;
 }
+
+/** 1 shows the whole width of the page. 1.3 shows it 30% bigger. */
+export const saveTextZoom = (db: Db, bookId: string, zoom: number): Promise<void> =>
+  inTurn(db, async () => { await db.runAsync('UPDATE books SET text_zoom = ? WHERE id = ?', [zoom, bookId]); });
