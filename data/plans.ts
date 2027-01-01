@@ -6,6 +6,9 @@ import {
 import { dailyGoal, readingSpeed, type Weekdays } from '../domain/plan';
 import { insertBook, type NewBook } from './books';
 import { inTurn, type Db } from './db';
+import { currentHabit, habitNow, loadHabit, savePoints, takeBackRanks, type HabitNow } from './habit';
+import { pointsEarned } from '../domain/checkpoints';
+import type { Habit } from '../domain/habit';
 import { check, InputError, isTime } from './errors';
 
 type BookRow = { id: string; title: string; author: string | null; first_page: number; last_page: number; file_path: string | null; text_zoom: number };
@@ -25,7 +28,7 @@ export type Today =
   /** A book was added, but its plan hasn't been made yet. */
   | { kind: 'noPlan'; book: BookSummary }
   | Reading;
-export type Reading = TodaySummary & { book: BookSummary; plan: PlanSummary; finished: FinishedBook | null };
+export type Reading = TodaySummary & { book: BookSummary; plan: PlanSummary; finished: FinishedBook | null; habit: HabitNow };
 
 export type FinishedBook = {
   /** Days with at least one session. */
@@ -77,6 +80,10 @@ const findPlan = (db: Db, planId: string) =>
 const activePlan = (db: Db) =>
   db.getFirstAsync<PlanRow>(`SELECT * FROM plans WHERE status = 'active' ORDER BY rowid DESC LIMIT 1`, []);
 
+/** The book being read, or the last one finished. */
+export const latestPlan = async (db: Db) =>
+  (await activePlan(db)) ?? db.getFirstAsync<PlanRow>('SELECT * FROM plans ORDER BY rowid DESC LIMIT 1', []);
+
 /** Write only the days that changed. A date keeps its id. */
 async function saveDays(db: Db, planId: string, before: SavedDay[], after: SavedDay[]): Promise<void> {
   const old = new Map(before.map((d) => [d.date, d]));
@@ -97,10 +104,10 @@ async function saveDays(db: Db, planId: string, before: SavedDay[], after: Saved
 }
 
 /** Load a plan with its past days closed. */
-async function openPlan(db: Db, row: PlanRow, today: string): Promise<LoadedPlan> {
+export async function openPlan(db: Db, row: PlanRow, today: string): Promise<LoadedPlan> {
   const plan = await loadPlan(db, row, today);
   if (row.status !== 'active') return plan;
-  const days = closePast(plan.state, today);
+  const days = closePast(plan.state, today, await loadHabit(db));
   await saveDays(db, row.id, plan.state.days, days);
   return { ...plan, state: { ...plan.state, days } };
 }
@@ -126,6 +133,7 @@ async function summarise(db: Db, { row, bookRow, state }: LoadedPlan, today: str
   return {
     ...summary,
     finished: summary.kind === 'finished' ? await finishedBook(db, row.id) : null,
+    habit: await habitNow(db, today),
     book: bookSummary(bookRow),
     plan: {
       id: row.id, startDate: state.startDate, finishDate: state.finishDate, weekdays: state.weekdays,
@@ -198,7 +206,7 @@ export function getToday(db: Db, today: string): Promise<Today> {
     if (active) return summarise(db, await openPlan(db, active, today), today);
     const book = await db.getFirstAsync<BookRow>(`SELECT * FROM books WHERE status = 'new' ORDER BY rowid DESC LIMIT 1`, []);
     if (book) return { kind: 'noPlan', book: bookSummary(book) };
-    const finished = await db.getFirstAsync<PlanRow>(`SELECT * FROM plans ORDER BY rowid DESC LIMIT 1`, []);
+    const finished = await latestPlan(db);
     if (finished) return summarise(db, await loadPlan(db, finished, today), today);
     return { kind: 'noBook' };
   });
@@ -227,8 +235,8 @@ export function logPage(db: Db, session: NewSession, today: string): Promise<Tod
     const row = await findPlan(db, planId);
     if (!row) throw new Error(`No plan ${planId}`);
     const plan = await openPlan(db, row, today);
-    const saved = await db.getFirstAsync<{ toPage: number; day: string }>(
-      'SELECT to_page AS toPage, substr(ended_at, 1, 10) AS day FROM sessions WHERE id = ?', [id]);
+    const saved = await db.getFirstAsync<{ fromPage: number; toPage: number; day: string }>(
+      'SELECT from_page AS fromPage, to_page AS toPage, substr(ended_at, 1, 10) AS day FROM sessions WHERE id = ?', [id]);
     if (saved && toPage <= saved.toPage) return summarise(db, plan, today);
     // Otherwise yesterday's pages would move to today.
     if (saved && saved.day !== today) throw new Error('Start a new session after midnight');
@@ -248,6 +256,11 @@ export function logPage(db: Db, session: NewSession, today: string): Promise<Tod
         [id, planId, startedAt, endedAt, firstNew, toPage, session.note?.trim() || null],
       );
     }
+    const first = await db.getFirstAsync<{ page: number }>(
+      'SELECT MIN(from_page) AS page FROM sessions WHERE plan_id = ? AND substr(ended_at, 1, 10) = ?', [planId, today]);
+    const fromPage = saved?.fromPage ?? firstNew;
+    await savePoints(db, id, pointsEarned(plan.state, { fromPage, toPage }, first?.page ?? fromPage, today), endedAt);
+
     const read: PlanState = { ...plan.state, pageReached: toPage, readToday: true };
     const days = afterSession(read, today);
     await saveDays(db, planId, read.days, days);
@@ -284,6 +297,7 @@ export function undoSession(db: Db, sessionId: string, today: string): Promise<v
     }
     const { state } = await loadPlan(db, row, today);
     await saveDays(db, row.id, state.days, afterSession(state, today));
+    await takeBackRanks(db, today);
   });
 }
 
@@ -300,12 +314,12 @@ export function saveNote(db: Db, sessionId: string, note: string): Promise<void>
 /** What the Change screen starts from, or null when no plan is running. */
 export function getPlanToChange(
   db: Db, today: string,
-): Promise<{ planId: string; state: PlanState; reminderTime: string | null; speed: number | undefined } | null> {
+): Promise<{ planId: string; state: PlanState; reminderTime: string | null; speed: number | undefined; habit: Habit } | null> {
   return inTurn(db, async () => {
     const row = await activePlan(db);
     if (!row) return null;
     const { state } = await openPlan(db, row, today);
-    return { planId: row.id, state, reminderTime: row.reminder_time, speed: await ownSpeed(db) };
+    return { planId: row.id, state, reminderTime: row.reminder_time, speed: await ownSpeed(db), habit: await currentHabit(db, today) };
   });
 }
 

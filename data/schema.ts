@@ -68,6 +68,50 @@ const migrations = [
   `,
   // How much bigger the reader wants this book's pages. Margins differ between books.
   'ALTER TABLE books ADD COLUMN text_zoom REAL NOT NULL DEFAULT 1;',
+  // Points and ranks. `celebrated` is 1 once the reader has seen the big screen for that rank.
+  // The sessions already on the phone get their points here, by the same rules as in domain/checkpoints.ts.
+  // Ranks need no such step: the app works them out from the kept days.
+  `
+  CREATE TABLE point_events (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id TEXT,
+    session_id TEXT NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+    reason TEXT NOT NULL CHECK (reason IN ('pages', 'goal', 'chapter')),
+    points INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (session_id, reason)
+  );
+  CREATE TABLE rank_events (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id TEXT,
+    rank TEXT NOT NULL UNIQUE,
+    reached_on TEXT NOT NULL,
+    celebrated INTEGER NOT NULL DEFAULT 0 CHECK (celebrated IN (0, 1))
+  );
+  ALTER TABLE profiles ADD COLUMN celebrate_ranks INTEGER NOT NULL DEFAULT 1 CHECK (celebrate_ranks IN (0, 1));
+
+  INSERT INTO point_events (id, session_id, reason, points, created_at)
+  WITH read AS (
+    SELECT s.id, s.from_page, s.to_page, s.ended_at, p.book_id, d.status, d.to_page AS goal_page,
+      COALESCE(d.to_page - d.from_page + 1, MAX(1, CAST(ROUND(p.original_daily_goal) AS INTEGER))) AS goal,
+      s.from_page - MIN(s.from_page) OVER (PARTITION BY s.plan_id, substr(s.ended_at, 1, 10)) AS before
+    FROM sessions s JOIN plans p ON p.id = s.plan_id
+    LEFT JOIN plan_days d ON d.plan_id = s.plan_id AND d.date = substr(s.ended_at, 1, 10)
+  ), earned AS (
+    SELECT id, ended_at, 'pages' AS reason,
+      MIN(before + to_page - from_page + 1, 2 * goal) - MIN(before, 2 * goal) AS points FROM read
+    UNION ALL
+    SELECT id, ended_at, 'goal', 10 FROM read WHERE from_page <= goal_page AND to_page >= goal_page
+    UNION ALL
+    SELECT id, ended_at, 'chapter', 25 * (
+      SELECT COUNT(*) FROM chapters c WHERE c.book_id = read.book_id AND c.end_page BETWEEN read.from_page AND read.to_page
+    ) FROM read
+  )
+  SELECT lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-a'
+      || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6))),
+    id, reason, points, ended_at
+  FROM earned WHERE points > 0;
+  `,
 ];
 
 /** Bring the database up to date. Safe to call every time the app opens. */

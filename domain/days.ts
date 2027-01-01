@@ -3,6 +3,7 @@ import {
   addDays, dailyGoal, isTooHeavy, lighterFinish, makePlan, minutesFor, readingDays,
   type Book, type PlanDay, type Weekdays,
 } from './plan';
+import { missedOrFrozen, onePerDate, type Habit, type PastDay } from './habit';
 import type { DayStatus } from './ranks';
 
 export type SavedDay = PlanDay & { status: 'coming' | DayStatus };
@@ -24,9 +25,18 @@ export type PlanState = {
   days: SavedDay[];
 };
 
+const NO_HABIT = { days: [], points: 0 };
+
+/** A freeze saves the streak, but the pages still weren't read. */
+const wasMissed = (d: SavedDay) => d.status === 'missed' || d.status === 'frozen';
+
+/** The days that are over, for streaks and ranks. */
+export const pastDays = (days: SavedDay[]): PastDay[] =>
+  days.flatMap(({ date, status }) => (status === 'coming' ? [] : [{ date, status }]));
+
 /** How many pages from `fromPage` to `toPage`, both included. */
 export const pagesIn = (day: { fromPage: number; toPage: number }) => day.toPage - day.fromPage + 1;
-const dayOn = (plan: PlanState, date: string) => plan.days.find((d) => d.date === date);
+export const dayOn = (plan: PlanState, date: string) => plan.days.find((d) => d.date === date);
 
 /** Keep the days before `from` and every closed day, then spread the rest of the book from there. */
 function respread(plan: PlanState, from: string): SavedDay[] {
@@ -50,12 +60,21 @@ export const reachesTheEnd = (plan: PlanState) =>
 /**
  * Close the days before today and spread the pages left from today.
  * Nothing changes when no past day is open, so calling it again on the same day keeps today's goal.
+ * `habit` is what the reader had before, so a freeze can cover a missed day.
  */
-export function closePast(plan: PlanState, today: string): SavedDay[] {
+export function closePast(plan: PlanState, today: string, habit: Pick<Habit, 'days' | 'points'> = NO_HABIT): SavedDay[] {
   const isOpen = (d: SavedDay) => d.status === 'coming' && d.date < today;
   if (!plan.days.some(isOpen)) return plan.days;
-  const days = plan.days.map((d): SavedDay =>
-    isOpen(d) ? { ...d, status: plan.pageReached >= d.toPage ? 'done' : 'missed' } : d);
+  let past = habit.days;
+  const days = plan.days.map((d): SavedDay => {
+    if (!isOpen(d)) return d;
+    const before = past.filter((p) => p.date < d.date);
+    // Kept with another book on the same day, so there is nothing for a freeze to save.
+    const kept = past.some((p) => p.date === d.date && p.status === 'done');
+    const status = plan.pageReached >= d.toPage ? 'done' : kept ? 'missed' : missedOrFrozen(before, habit.points, d.date);
+    past = onePerDate([...past, { date: d.date, status }]);
+    return { ...d, status };
+  });
   return respread({ ...plan, days }, today);
 }
 
@@ -87,7 +106,7 @@ const firstGoal = (plan: PlanState) => Math.max(1, plan.originalDailyGoal);
  */
 export function isHeavy(plan: PlanState, today: string): boolean {
   if (plan.readToday || dayOn(plan, today)?.status !== 'coming') return false;
-  return plan.days.some((d) => d.status === 'missed') && isTooHeavy(goalNow(plan, today), firstGoal(plan));
+  return plan.days.some(wasMissed) && isTooHeavy(goalNow(plan, today), firstGoal(plan));
 }
 
 /** After "Keep my date", ask again only when the goal has grown by another page a day. */
@@ -106,7 +125,8 @@ export type PlanChange = { finishDate: string; weekdays: Weekdays };
 const changeStart = (plan: PlanState, today: string) =>
   !plan.readToday && (dayOn(plan, today) === undefined || isHeavy(plan, today)) ? today : addDays(today, 1);
 
-const wholePages = (goal: number) => (Number.isFinite(goal) ? Math.max(1, Math.round(goal)) : 0);
+/** A daily goal as the app shows it. 0 when there are no days left. */
+export const wholePages = (goal: number) => (Number.isFinite(goal) ? Math.max(1, Math.round(goal)) : 0);
 
 export type DaySummary = { date: string; fromPage: number; toPage: number; pages: number; minutes: number };
 
@@ -151,7 +171,7 @@ export function describeToday(plan: PlanState, today: string, minutesPerPage?: n
 
   let missedInARow = 0;
   for (const d of plan.days.filter((p) => p.date < today).reverse()) {
-    if (d.status !== 'missed') break;
+    if (!wasMissed(d)) break;
     missedInARow++;
   }
 

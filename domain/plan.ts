@@ -13,6 +13,9 @@ const time = (date: string) => Date.parse(`${date}T00:00:00Z`);
 export const addDays = (date: string, n: number) =>
   new Date(time(date) + n * DAY).toISOString().slice(0, 10);
 
+/** How many days `to` is after `from`. */
+export const daysBetween = (from: string, to: string) => Math.round((time(to) - time(from)) / DAY);
+
 /** 0 is Monday, 6 is Sunday. */
 export const weekday = (date: string) => (new Date(time(date)).getUTCDay() + 6) % 7;
 

@@ -27,6 +27,17 @@ export function shortDate(date: string): string {
   return `${name.slice(0, 3)} ${day} ${month.slice(0, 3)}`;
 }
 
+const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+
+/** three, or 12 */
+export const smallNumber = (n: number) => NUMBERS[n] ?? `${n}`;
+
+/** 28 Feb */
+export function dayAndMonth(date: string): string {
+  const { day, month } = parts(date);
+  return `${day} ${month.slice(0, 3)}`;
+}
+
 /** Fri 1 January 2027 */
 export function fullDate(date: string): string {
   const { name, day, month, year } = parts(date);

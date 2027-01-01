@@ -96,6 +96,22 @@ describe('what reminders say', () => {
       .toBe(`Still on it? ${monday.toPage - monday.fromPage + 1} pages today`);
   });
 
+  it('the evening one names the streak, and a later day only if freezes would save it', () => {
+    const p = plan(310, '2027-01-31', everyDay); // 10 pages a day
+    const habit = { days: [1, 2, 3].map((d) => ({ date: `2026-12-2${d}`, status: 'done' as const })), points: 0, rank: 0 };
+    const evenings = comingReminders(p, '20:00', usual, START, '12:00', undefined, habit).filter((r) => r.time === '22:00');
+    expect(evenings[0]).toMatchObject({ title: '10 pages left today', body: 'Finish them to keep your 3-day streak.' });
+    // Two freezes cover 1 and 2 January. 3 January is missed, so from the 4th there is no streak.
+    expect(evenings[2].body).toContain('3-day streak');
+    expect(evenings[3].body).toContain('minutes');
+  });
+
+  it('one kept day before a new rank', () => {
+    const habit = { days: [1, 2, 3, 4].map((d) => ({ date: `2026-12-2${d}`, status: 'done' as const })), points: 0, rank: 0 };
+    const [daily] = comingReminders(long(), '20:00', usual, START, '12:00', undefined, habit);
+    expect(daily).toMatchObject({ title: 'One more day to Page Turner', body: 'Meet today’s goal to get there.' });
+  });
+
   it('the comeback message comes once, after 2 missed days', () => {
     const back = list(long()).filter((r) => r.title === 'You can still finish this');
     expect(back.map((r) => r.id)).toEqual(['2027-01-05-daily']);

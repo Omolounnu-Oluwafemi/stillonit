@@ -6,7 +6,7 @@ import { useColors } from '@/theme/useColors';
 import { Txt } from './Txt';
 
 type Props = {
-  /** Either a title, or a big number with its unit. */
+  /** A title, a big number with its unit, or both. */
   title?: string;
   number?: string;
   unit?: string;
@@ -31,7 +31,7 @@ export function GoalCard({ title, finish = false, number, unit, compact = false,
         </Svg>
       )}
       {title !== undefined && (
-        <Txt kind={finish ? 'finishTitle' : 'cardTitle'} color="onSun" accessibilityRole="header" style={bookmark && styles.besideBookmark}>{title}</Txt>
+        <Txt kind={finish ? 'finishTitle' : 'cardTitle'} color="onSun" accessibilityRole="header" style={[bookmark && styles.besideBookmark, number !== undefined && styles.above]}>{title}</Txt>
       )}
       {number !== undefined && (
         <View accessible accessibilityRole="header" accessibilityLabel={`${number} ${unit ?? ''}`} style={styles.row}>
@@ -48,6 +48,7 @@ export function GoalCard({ title, finish = false, number, unit, compact = false,
 const styles = StyleSheet.create({
   card: { borderRadius: radius.card, padding: space.card, paddingTop: 22, overflow: 'hidden' },
   bookmark: { position: 'absolute', right: space.card, top: 0 },
+  above: { marginBottom: 14 },
   besideBookmark: { paddingRight: 40 },
   row: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   unit: { flexShrink: 1 },

@@ -56,10 +56,11 @@ function Day({ day, colors }: { day: CalendarDay; colors: typeof light }) {
   );
 }
 
-/** What the colours mean. */
-export function MonthKey() {
+/** What the colours mean. Freezes are only explained once there is one. */
+export function MonthKey({ frozen }: { frozen: boolean }) {
   const colors = useColors();
   const items: [string, Kind][] = [['Kept', 'kept'], ['Today', 'today'], ['Planned', 'planned'], ['Missed', 'missed']];
+  if (frozen) items.push(['Saved by a freeze', 'frozen']);
   return (
     <View style={styles.key}>
       {items.map(([name, kind]) => (

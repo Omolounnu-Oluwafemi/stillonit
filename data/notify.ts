@@ -36,7 +36,7 @@ async function sync(db: Db): Promise<void> {
   const today = localDate(now);
   const plan = await getPlanToChange(db, today);
   const reminders = plan
-    ? comingReminders(plan.state, plan.reminderTime, await getSettings(db), today, localTime(now), plan.speed)
+    ? comingReminders(plan.state, plan.reminderTime, await getSettings(db), today, localTime(now), plan.speed, plan.habit)
     : [];
 
   // Cancel first: a reminder that is no longer true matters more than one that is a moment late.

@@ -69,7 +69,7 @@ describe('opening the app after a gap', () => {
     await keep(plan, 2);
     const today = await open('2027-01-04'); // missed 3 January
     expect(await withStatus('done')).toEqual(['2027-01-01', '2027-01-02']);
-    expect(await withStatus('missed')).toEqual(['2027-01-03']);
+    expect(await withStatus('frozen')).toEqual(['2027-01-03']); // a freeze saves the streak
     expect(today).toMatchObject({
       kind: 'goal', missedInARow: 1, pagesLeft: 80, readingDaysLeft: 7, heavy: null,
       goal: { date: '2027-01-04', fromPage: 21, toPage: 31 },
@@ -81,7 +81,8 @@ describe('opening the app after a gap', () => {
     const plan = await start(book240, FINISH, everyDay);
     const page = await keep(plan, 3);
     const today = await open('2027-01-11'); // missed 4 to 10 January
-    expect(await withStatus('missed')).toHaveLength(7);
+    expect(await withStatus('frozen')).toEqual(['2027-01-04', '2027-01-05']); // the 2 freezes of January
+    expect(await withStatus('missed')).toHaveLength(5);
     expect(today).toMatchObject({ kind: 'goal', missedInARow: 7, readingDaysLeft: 49 });
     expect(today.goal?.fromPage).toBe(page + 1);
     expect(today.plan.finishDate).toBe(FINISH);
@@ -101,7 +102,7 @@ describe('opening the app after a gap', () => {
     const today = await open('2027-03-01');
     expect(today).toMatchObject({ kind: 'outOfDays', finishDatePassed: true, goal: null, next: null, pagesLeft: 181 });
     expect(await withStatus('coming')).toEqual([]);
-    expect(await withStatus('missed')).toHaveLength(31);
+    expect([...await withStatus('missed'), ...await withStatus('frozen')]).toHaveLength(31);
 
     const again = planOf(await changePlan(db, plan, { finishDate: '2027-03-31' }, '2027-03-01'));
     expect(again).toMatchObject({ kind: 'goal', goal: { date: '2027-03-01', fromPage: 60 } });
@@ -209,8 +210,8 @@ describe('logging a page', () => {
     const plan = await start(book100, '2027-01-10', everyDay);
     await keep(plan, 1);
     const { bars } = await open('2027-01-03');
-    expect(bars.map((b) => b.status).slice(0, 4)).toEqual(['done', 'missed', 'coming', 'coming']);
-    expect(bars.reduce((n, b) => n + (b.status === 'missed' ? 0 : b.pages), 0)).toBe(100);
+    expect(bars.map((b) => b.status).slice(0, 4)).toEqual(['done', 'frozen', 'coming', 'coming']);
+    expect(bars.reduce((n, b) => n + (b.status === 'frozen' ? 0 : b.pages), 0)).toBe(100);
   });
 
   it('finishes the book', async () => {
@@ -487,7 +488,7 @@ describe('the database', () => {
   });
   it('upgrades a phone that already has a plan', async () => {
     await start(book100, '2027-01-10', everyDay);
-    await db.execAsync('ALTER TABLE plans DROP COLUMN accepted_daily_goal; DROP TABLE profiles; ALTER TABLE books DROP COLUMN text_zoom; PRAGMA user_version = 1;');
+    await db.execAsync('ALTER TABLE plans DROP COLUMN accepted_daily_goal; DROP TABLE profiles; DROP TABLE point_events; DROP TABLE rank_events; ALTER TABLE books DROP COLUMN text_zoom; PRAGMA user_version = 1;');
     await migrate(db);
     expect(await open(START)).toMatchObject({ kind: 'goal', heavy: null });
   });

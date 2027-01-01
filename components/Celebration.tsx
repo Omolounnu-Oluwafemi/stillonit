@@ -33,7 +33,7 @@ const PETAL_COLOURS = [art.cover, fixed.bookmark, light.sun, light.blue, art.cov
 const PETALS = 28;
 
 /** The big moment after meeting a goal. Everything moves once, then only sways a little. Still when the phone asks for less motion. */
-export function Celebration({ title, line }: { title: string; line: string }) {
+export function Celebration({ title, points, line }: { title: string; points: number; line: string }) {
   const colors = useColors();
   const { top } = useSafeAreaInsets();
   const rise = useEntrance(0);
@@ -44,6 +44,12 @@ export function Celebration({ title, line }: { title: string; line: string }) {
       <StatusBar style="dark" />
       <Animated.View style={[styles.words, words]}>
         <Txt kind="finishTitle" color="onSun" accessibilityRole="header" style={styles.centre}>{title}</Txt>
+        {points > 0 && (
+          <View accessible accessibilityLabel={`${points} points earned`} style={styles.points}>
+            <Txt kind="cardPoints" color="onSun">+{points}</Txt>
+            <Txt kind="cardUnit" color="onSun">points</Txt>
+          </View>
+        )}
         <Txt kind="cardLine" color="onSun" style={styles.centre}>{line}</Txt>
       </Animated.View>
       <View style={styles.scene} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -181,6 +187,7 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: radius.card, borderBottomRightRadius: radius.card,
   },
   words: { gap: 6, zIndex: 1 },
+  points: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 8 },
   centre: { textAlign: 'center' },
   scene: { ...SCENE, alignSelf: 'center' },
   books: { position: 'absolute', left: BOOKS.left, bottom: BOOKS.bottom, width: BOOKS.width },

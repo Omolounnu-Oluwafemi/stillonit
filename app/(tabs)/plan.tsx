@@ -28,7 +28,7 @@ export default function Plan() {
       </View>
       <Txt>{summary}</Txt>
       {calendar(today.bars, plan.startDate, plan.finishDate, date).map((m) => <MonthGrid key={m.month} month={m} />)}
-      <MonthKey />
+      <MonthKey frozen={today.bars.some((b) => b.status === 'frozen')} />
     </Screen>
   );
 }

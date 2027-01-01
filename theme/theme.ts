@@ -29,8 +29,15 @@ export const type = {
   finishTitle: { fontFamily: 'Gabarito_700Bold', fontSize: 44, lineHeight: 48 },
   cardNumber: { fontFamily: 'Gabarito_800ExtraBold', fontSize: 56, lineHeight: 51 },
   cardUnit: { fontFamily: 'Gabarito_800ExtraBold', fontSize: 24, lineHeight: 28 },
+  cardPoints: { fontFamily: 'Gabarito_800ExtraBold', fontSize: 72, lineHeight: 66 },
+  rankUp: { fontFamily: 'Gabarito_700Bold', fontSize: 46, lineHeight: 51 },
+  rankTitle: { fontFamily: 'Gabarito_700Bold', fontSize: 30, lineHeight: 33 },
+  rankName: { fontFamily: 'Gabarito_700Bold', fontSize: 18, lineHeight: 22 },
+  stat: { fontFamily: 'Gabarito_800ExtraBold', fontSize: 34, lineHeight: 38 },
+  leadBold: { fontFamily: 'Figtree_600SemiBold', fontSize: 18, lineHeight: 26 },
   cardLine: { fontFamily: 'Figtree_500Medium', fontSize: 16, lineHeight: 24 },
   label: { fontFamily: 'Figtree_600SemiBold', fontSize: 14, lineHeight: 20 },
+  pill: { fontFamily: 'Figtree_700Bold', fontSize: 14, lineHeight: 20 },
   choice: { fontFamily: 'Figtree_600SemiBold', fontSize: 16, lineHeight: 24 },
   day: { fontFamily: 'Figtree_400Regular', fontSize: 13, lineHeight: 17 },
   dayNumber: { fontFamily: 'Figtree_700Bold', fontSize: 13, lineHeight: 17 },
@@ -41,6 +48,6 @@ export const type = {
 } as const;
 
 export const space = { screen: 20, gap: 16, section: 24, box: 16, card: 20 };
-export const radius = { card: 24, box: 18, button: 14, input: 12, day: 9, swatch: 5, pill: 99, page: 6 };
+export const radius = { card: 24, box: 18, button: 14, input: 12, day: 9, swatch: 5, pill: 99, page: 6, kept: 8 };
 export const minTouch = 44;
-export const size = { field: 48, pageField: 112, bars: 64, border: 1.5, tabBar: 62, day: 42, swatch: 16, outline: 2, row: 60, pick: 210 };
+export const size = { field: 48, pageField: 112, bars: 64, border: 1.5, tabBar: 62, day: 42, swatch: 16, outline: 2, row: 60, pick: 210, badge: 52, badgeCard: 84, badgeBig: 190, track: 8, trackCard: 12, keptDay: 30, dot: 20 };

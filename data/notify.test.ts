@@ -100,13 +100,13 @@ describe('waiting reminders', () => {
 
 describe('settings', () => {
   it('start with the evening reminder on and quiet hours from 22:00 to 07:00', async () => {
-    expect(await getSettings(db)).toEqual({ evening: true, quietStart: '22:00', quietEnd: '07:00' });
+    expect(await getSettings(db)).toEqual({ evening: true, quietStart: '22:00', quietEnd: '07:00', celebrate: true });
   });
 
   it('are saved, stay after opening again, and refuse a wrong time', async () => {
     await changeSettings(db, { quietStart: '23:00' });
     await migrate(db);
-    expect(await getSettings(db)).toEqual({ evening: true, quietStart: '23:00', quietEnd: '07:00' });
+    expect(await getSettings(db)).toEqual({ evening: true, quietStart: '23:00', quietEnd: '07:00', celebrate: true });
     await expect(changeSettings(db, { quietEnd: '25:00' })).rejects.toThrow('Pick a time');
   });
 });

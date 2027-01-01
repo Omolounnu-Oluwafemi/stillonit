@@ -15,19 +15,19 @@ import { useToday } from '@/components/useToday';
 import { localDate } from '@/data/clock';
 import { syncReminders } from '@/data/notify';
 import { changePlan } from '@/data/plans';
-import { changeSettings, getSettings } from '@/data/settings';
-import { eveningTime, isQuiet, type ReminderSettings } from '@/domain/reminders';
+import { changeSettings, getSettings, type Settings as Saved } from '@/data/settings';
+import { eveningTime, isQuiet } from '@/domain/reminders';
 import { useColors } from '@/theme/useColors';
 
 const QUIET = 'This is in your quiet hours, so it won’t come';
 
-/** Opened from Progress. The account, ranks and book rows join in later steps. */
+/** Opened from Progress. The account and book rows join in later steps. */
 export default function Settings() {
   const db = useSQLiteContext();
   const colors = useColors();
   const { permission } = usePermission();
   const { loaded, reload } = useToday();
-  const [settings, setSettings] = useState<ReminderSettings | null>(null);
+  const [settings, setSettings] = useState<Saved | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
@@ -49,7 +49,7 @@ export default function Settings() {
       setProblem(explain(e));
     }
   };
-  const change = (part: Partial<ReminderSettings>) => save(async () => setSettings(await changeSettings(db, part)));
+  const change = (part: Partial<Saved>) => save(async () => setSettings(await changeSettings(db, part)));
 
   const eveningDetail =
     !settings.evening || !time ? 'Only if you haven’t read'
@@ -92,6 +92,13 @@ export default function Settings() {
             <Txt kind="button" color="blue">–</Txt>
             <TimeValue label="Quiet hours end" time={settings.quietEnd} onChange={(quietEnd) => change({ quietEnd })} />
           </View>
+        </SettingRow>
+        <SettingRow title="Celebrate new ranks">
+          <Switch
+            accessibilityLabel="Celebrate new ranks" value={settings.celebrate}
+            onValueChange={(on) => change({ celebrate: on })}
+            trackColor={{ true: colors.blue }}
+          />
         </SettingRow>
       </View>
     </Screen>

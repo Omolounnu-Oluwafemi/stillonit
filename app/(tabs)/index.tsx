@@ -6,12 +6,15 @@ import { GoalCard } from '@/components/GoalCard';
 import { HeavyBox } from '@/components/HeavyBox';
 import { PageBars } from '@/components/PageBars';
 import { canReadPdfs } from '@/components/PdfPages';
+import { RankRow } from '@/components/RankRow';
 import { Screen } from '@/components/Screen';
+import { StreakPill } from '@/components/StreakPill';
 import { Txt } from '@/components/Txt';
 import { useToday } from '@/components/useToday';
 import type { FinishedBook, Reading } from '@/data/plans';
 import { count, longDate, pageRange, shortDate } from '@/domain/words';
 
+const openProgress = () => router.navigate('/progress');
 const openLog = () => router.push('/log');
 /** The PDF, or the page question for a paper copy. */
 const openBook = (today: Reading) => router.push(today.book.filePath && canReadPdfs ? '/reader' : '/log');
@@ -23,13 +26,17 @@ export default function Today() {
   if (!loaded) return <Screen inTabs roomy />;
   const { date, today } = loaded;
   if (today.kind === 'noBook' || today.kind === 'noPlan') return <Redirect href="/welcome" />;
-  if (today.finished) return <Finished pages={today.bookPages} book={today.finished} />;
+  if (today.habit.newRank !== null) return <Redirect href="/rank-up" />;
+  if (today.finished) return <Finished today={today} book={today.finished} />;
 
   return (
     <Screen inTabs roomy>
       <View style={styles.header}>
-        <Txt kind="small" color="mute">{longDate(date)}</Txt>
-        <Txt kind="section" accessibilityRole="header">{today.book.title}</Txt>
+        <View style={styles.title}>
+          <Txt kind="small" color="mute">{longDate(date)}</Txt>
+          <Txt kind="section" accessibilityRole="header">{today.book.title}</Txt>
+        </View>
+        <StreakPill habit={today.habit} />
       </View>
       {today.kind === 'outOfDays' ? (
         <OutOfDays today={today} />
@@ -42,6 +49,7 @@ export default function Today() {
           ) : (
             <>
               {today.kind === 'goal' && <LogLink />}
+              <RankRow habit={today.habit} back={today.welcomeBack} onPress={openProgress} />
               <View style={styles.progress}>
                 <PageBars bars={today.bars} today={date} />
                 <View style={styles.row}>
@@ -110,15 +118,15 @@ function OutOfDays({ today }: { today: Reading }) {
   );
 }
 
-function Finished({ pages, book }: { pages: number; book: FinishedBook }) {
+function Finished({ today, book }: { today: Reading; book: FinishedBook }) {
   return (
     <Screen inTabs roomy>
-      <GoalCard finish title="You finished the book" line={`${count(pages, 'page')} in ${count(book.daysRead, 'reading day')}`}>
+      <GoalCard finish title="You finished the book" line={`${count(today.bookPages, 'page')} in ${count(book.daysRead, 'reading day')}`}>
         <Button kind="dark" title="Choose my next book" onPress={() => router.push('/add-book')} />
       </GoalCard>
+      <RankRow habit={today.habit} onPress={openProgress} />
       <Box>
-        {/* Step 5 adds the rank here. */}
-        <Txt kind="button">Your kept days carry on</Txt>
+        <Txt kind="button">Your rank and kept days carry on</Txt>
         <Txt kind="small" color="mute">Start the next book within a week to keep the rhythm.</Txt>
       </Box>
       {book.notes.length > 0 && (
@@ -137,7 +145,8 @@ function Finished({ pages, book }: { pages: number; book: FinishedBook }) {
 }
 
 const styles = StyleSheet.create({
-  header: { gap: 4 },
+  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  title: { flex: 1, gap: 4 },
   progress: { gap: 12 },
   notes: { gap: 10 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
